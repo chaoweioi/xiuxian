@@ -1,0 +1,65 @@
+import { Color } from 'cc';
+
+/**
+ * 全局颜色配置
+ * 以后新增颜色都加在这里，脚本里统一从这里取
+ */
+export const COLOR_HEX = {
+    /** 全屏底色（最底层） */
+    bg: '#E8F0EA',
+    /** 底部导航栏底色 */
+    navBg: '#F4F7F5',
+    /** 导航栏文字（未选中，灰青） */
+    navLabel: '#7A8B8B',
+    /** 导航栏文字（选中，暖金；想换朱砂红可改为 #E07A5F） */
+    navActive: '#D4A373',
+    /** 警示红（材料不足等） */
+    warn: '#C0392B',
+    /** 主文字色 */
+    ink: '#1E2A2F',
+    /** 修为进度条填充 */
+    barFill: '#6F9E86',
+    /** 修为进度条填充（快满/已满时） */
+    barFillFull: '#D4A373',
+    /** 深青色：标题与关键数值（压在背景亮部比纯墨色更醒目） */
+    inkCyan: '#0E5B5B',
+    /** 修为进度条填充（未满，青绿） */
+    barFillCyan: '#2FB394',
+    /** 修为进度条填充（刚好满，高亮金） */
+    barFillGlow: '#F5C45E',
+    /** 消耗胶囊：极浅米黄底 */
+    pillBg: '#FBF4E4',
+    /** 消耗胶囊：深灰字 */
+    pillText: '#4A4F52',
+    /** 突破结算：标题金 */
+    breakGold: '#E7A93B',
+    /** 突破结算：属性提升绿 */
+    upGreen: '#2F9E63',
+    /** 突破结算：属性块浅灰绿底 */
+    statBg: '#EEF5EA',
+    /** 木材图标 */
+    wood: '#8A5A3B',
+    /** 灵谷图标 */
+    grain: '#D9A441',
+    /** 灵石图标 */
+    stone: '#A8C3D4',
+};
+
+/** '#RRGGBB' → cc.Color */
+export function hexToColor(hex: string, alpha = 255): Color {
+    const h = hex.replace('#', '');
+    const r = parseInt(h.substring(0, 2), 16);
+    const g = parseInt(h.substring(2, 4), 16);
+    const b = parseInt(h.substring(4, 6), 16);
+    return new Color(r, g, b, alpha);
+}
+
+/** 按名字取颜色 */
+export function colorOf(key: keyof typeof COLOR_HEX, alpha = 255): Color {
+    return hexToColor(COLOR_HEX[key], alpha);
+}
+
+/** 给颜色换透明度 */
+export function withAlpha(c: Color, a: number): Color {
+    return new Color(c.r, c.g, c.b, a);
+}

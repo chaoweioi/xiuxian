@@ -22,3 +22,5 @@ node_modules/
 # WebStorm
 #//////////////////////////
 .idea/
+# 微信小游戏包私钥（不要提交）
+tools/package-private-keys/

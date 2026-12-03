@@ -1,0 +1,90 @@
+/**
+ * 全局参数（数值类配置，颜色见 GameColors.ts）
+ * 改这里影响全局，不用去各个脚本里翻硬编码
+ */
+export const GAME_CONFIG = {
+    /**
+     * 调试开关：固定「炼气三层 + 修为满 + 材料足」，方便反复测突破演出
+     * 上线前改成 false（关掉后读存档的原始数据）
+     */
+    debugBreakTest: false,
+
+    /** 突破成功后是否弹「突破成功 + 属性对比」结算面板；false 则只放演出不弹窗 */
+    showBreakResultPanel: true,
+
+    /**
+     * 开发模式：不消耗任何物资（体力/突破材料/解锁木材/种子）
+     * 上线前改成 false
+     */
+    devNoCost: true,
+
+    /** 全局字号缩放：所有 UI 文字统一乘这个数 */
+    fontScale: 1.25,
+    /** 头像序列帧帧率（帧/秒）；素材命名是 0.5 秒一帧，即 2fps */
+    avatarFps: 10,
+
+    /** 挂机收益封顶时长（小时） */
+    idleCapHours: 8,
+    /** 挂机每小时产出修为 */
+    idleExpPerHour: 90,
+    /** 挂机每小时产出灵石 */
+    idleStonePerHour: 10,
+    /** 每提升一个境界，挂机修为/时的增量 */
+    idleExpPerRealm: 5,
+
+    /** 突破赏赐：灵木基础值 + 每境界增量 */
+    breakRewardWoodBase: 30,
+    breakRewardWoodPerRealm: 35,
+    /** 突破赏赐：灵石基础值 + 每境界增量 */
+    breakRewardStoneBase: 30,
+    breakRewardStonePerRealm: 35,
+
+    /** 灵力基础恢复：每小时 12 点（= 每 5 分钟 1 点） */
+    staminaRegenPerHour: 12,
+    /** 签到奖励：修为（修为满了就不发） */
+    signRewardExp: 50,
+    /** 签到奖励：灵石 */
+    signRewardStone: 10,
+    /** 签到奖励：灵木 */
+    signRewardWood: 5,
+    /** 小境界突破：灵木 */
+    breakWoodSmall: 50,
+    /** 小境界突破：灵石 */
+    breakStoneSmall: 30,
+    /** 小境界突破：妖丹（不需要） */
+    breakCoreSmall: 0,
+    /** 大境界突破：灵木 */
+    breakWoodBig: 100,
+    /** 大境界突破：灵石 */
+    breakStoneBig: 60,
+    /** 大境界突破：妖丹 */
+    breakCoreBig: 1,
+
+    /** 伐木任务：需要次数 */
+    woodNeed: 10,
+    /** 种植任务：需要次数 */
+    plantNeed: 5,
+    /** 打坐任务：需要修为 */
+    meditateNeed: 300,
+
+    /** 砍树消耗灵力 */
+    chopCost: 5,
+    /** 种田消耗灵力 */
+    plantCost: 10,
+    /** 灵域·百草园：嫩芽阶段时长（秒） */
+    cropSproutSec: 8,
+    /** 灵域·百草园：生长中阶段时长（秒），过后成熟 */
+    cropGrowSec: 12,
+    /** 灵域·百草园：收一株成熟作物得到的灵谷 */
+    cropHarvestGrain: 10,
+
+    /** 灵域·百草园：第一块追加土地的解锁木材消耗 */
+    unlockFieldWoodBase: 1,
+    /** 之后每多解锁一块，消耗按这个倍率上涨（500 → 800 → 1280 …） */
+    unlockFieldWoodGrowth: 1.6,
+};
+
+/** 字号统一缩放 */
+export function fs(size: number): number {
+    return Math.round(size * GAME_CONFIG.fontScale);
+}
