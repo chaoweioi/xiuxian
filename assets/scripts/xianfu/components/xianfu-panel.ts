@@ -176,9 +176,15 @@ export class XianfuPanel extends Component {
             return;
         }
 
+        // 今日已领过的任务不再响应点击
+        if (player.isTaskDone(kind)) return;
+
         // 达标 → 领取；没达标 → 前往对应功能
         if (player.canClaim(kind)) {
-            player.claim(kind);
+            if (player.claim(kind)) {
+                const reward = player.taskReward(kind);
+                this.popText(`${reward.name} +${reward.amount}`, -650);
+            }
             this.refresh();
             return;
         }

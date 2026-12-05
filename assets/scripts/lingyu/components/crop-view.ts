@@ -5,12 +5,12 @@
  * 田块布局与种收逻辑在 field-grid.ts，点击作物通过回调交回去。
  */
 import {
-    Node, UITransform, Sprite, Layers, Color, Graphics, UIOpacity, tween, Tween, Vec3,
+    Node, UITransform, Sprite, Layers, Color, Graphics, UIOpacity, tween, Tween, Vec3, Label,
 } from 'cc';
 import { colorOf, withAlpha } from '../../shared/constants/game-colors';
-import { GAME_CONFIG } from '../../shared/constants/game-config';
 import { player } from '../../shared/services/player-state';
 import { SEEDS } from '../../shared/constants/seeds';
+import { cropRipeSec, cropSproutSec } from '../../shared/constants/crops';
 import { AddLabelFn, LoadPlantFrameFn } from '../types/lingyu-types';
 
 export interface CropViewHost {
@@ -18,16 +18,18 @@ export interface CropViewHost {
     cropNodes: (Node | null)[];
     cropStage: string[];
     cropFx: (Node | null)[];
+    /** 土块底部的信息块（作物名 / 阶段 / 剩余时间） */
+    cropInfo: (Node | null)[];
     cellSize: number;
     addLabel: AddLabelFn;
     loadPlantFrame: LoadPlantFrameFn;
 }
 
-/** 当前阶段：嫩芽 → 生长中 → 成熟，按种下时间现算 */
-export function stageOf(plantedAt: number): 'sprout' | 'growing' | 'ripe' {
+/** 当前阶段：嫩芽 → 生长中 → 成熟，按种下时间现算（时长读作物配置表） */
+export function stageOf(plantedAt: number, seedId: string): 'sprout' | 'growing' | 'ripe' {
     const el = (Date.now() - plantedAt) / 1000;
-    if (el < GAME_CONFIG.cropSproutSec) return 'sprout';
-    if (el < GAME_CONFIG.cropSproutSec + GAME_CONFIG.cropGrowSec) return 'growing';
+    if (el < cropSproutSec(seedId)) return 'sprout';
+    if (el < cropRipeSec(seedId)) return 'growing';
     return 'ripe';
 }
 
@@ -45,12 +47,16 @@ export function syncCrop(host: CropViewHost, i: number, onHarvest: (i: number) =
             node.destroy();
         }
         clearCropFx(host, i);
+        clearCropInfo(host, i);
         host.cropNodes[i] = null;
         host.cropStage[i] = '';
         return;
     }
 
-    const stage = stageOf(data.plantedAt);
+    // 名称/阶段/倒计时每帧都要重算，放在「阶段没变就返回」之前
+    updateCropInfo(host, i, data);
+
+    const stage = stageOf(data.plantedAt, data.seed);
     if (node && node.isValid && host.cropStage[i] === stage) return;
 
     if (node && node.isValid) {
@@ -72,17 +78,15 @@ export function syncCrop(host: CropViewHost, i: number, onHarvest: (i: number) =
     sp.trim = true;
 
     const seed = SEEDS.find((sd) => sd.id === data.seed);
-    const art = seed ? seed.crop : '灵麦';
+    const art = seed ? seed.crop : '灵谷';
 
     if (stage === 'sprout') {
         // 嫩芽：所有作物同一张图，小尺寸 + 呼吸
         applyCropFrame(host, sp, crop, '嫩芽', 52);
         breathe(crop);
     } else if (stage === 'growing') {
-        // 生长中：换成作物图，但压成偏灰暗的绿 + 略透明，继续呼吸
+        // 生长中：作物图放大到 84，保持原色，只做呼吸
         applyCropFrame(host, sp, crop, art, 84);
-        sp.color = new Color(150, 172, 140, 255);
-        crop.addComponent(UIOpacity).opacity = 210;
         breathe(crop);
     } else {
         // 成熟：放大到 124、恢复鲜亮，跳跃 + 金圈 + “收取”
@@ -163,6 +167,88 @@ function clearCropFx(host: CropViewHost, i: number) {
     const fx = host.cropFx[i];
     if (fx && fx.isValid) fx.destroy();
     host.cropFx[i] = null;
+}
+
+/** 土块底部的信息块：作物名 + 当前阶段 + 距下一阶段的分钟数 */
+function updateCropInfo(host: CropViewHost, i: number, data: { seed: string; plantedAt: number }) {
+    const cell = host.fieldCells[i];
+    if (!cell || !cell.isValid) return;
+
+    let info = host.cropInfo[i];
+    if (!info || !info.isValid) {
+        info = new Node('cropInfo');
+        info.layer = Layers.Enum.UI_2D;
+        info.addComponent(UITransform).setContentSize(host.cellSize, 44);
+        cell.addChild(info);
+        // 贴住土块底部内侧：名称在上，阶段/倒计时在下
+        info.setPosition(0, -host.cellSize + 40, 0);
+
+        info.addComponent(Graphics);
+        host.addLabel(info, '', 12, colorOf('ink'), 0, 10, 0.5, 0.5, true);
+        host.addLabel(info, '', 11, withAlpha(colorOf('ink'), 200), 0, -9, 0.5, 0.5);
+
+        host.cropInfo[i] = info;
+    }
+
+    const labels = info.getComponentsInChildren(Label);
+    if (labels.length < 2) return;
+
+    const seed = SEEDS.find((sd) => sd.id === data.seed);
+    const cropName = seed ? seed.name.replace('种子', '') : '作物';
+
+    const el = (Date.now() - data.plantedAt) / 1000;
+    let stageText = '';
+    let leftSec = 0;
+    if (el < cropSproutSec(data.seed)) {
+        stageText = '嫩芽期';
+        leftSec = cropSproutSec(data.seed) - el;
+    } else if (el < cropRipeSec(data.seed)) {
+        stageText = '生长期';
+        leftSec = cropRipeSec(data.seed) - el;
+    } else {
+        stageText = '已成熟';
+    }
+
+    // 只精确到分钟；不到一分钟就说「不足 1 分钟」，别显示成 0 或虚高的 1
+    const leftText = stageText === '已成熟'
+        ? '可收取'
+        : (leftSec <= 60 ? '不足 1 分钟' : `剩 ${Math.ceil(leftSec / 60)} 分钟`);
+
+    const nameStr = cropName;
+    const lineStr = `${stageText} · ${leftText}`;
+    // 文字没变就不重排、不重画底板（倒计时一分钟才变一次）
+    if (labels[0].string === nameStr && labels[1].string === lineStr) return;
+
+    labels[0].string = nameStr;
+    labels[1].string = lineStr;
+    paintInfoBox(host, info, labels);
+}
+
+/** 圆角底板按两行文字的实际宽度来，左右各留 12px */
+function paintInfoBox(host: CropViewHost, info: Node, labels: Label[]) {
+    for (const l of labels) l.updateRenderData(true);
+    const ut0 = labels[0].node.getComponent(UITransform);
+    const ut1 = labels[1].node.getComponent(UITransform);
+    const textW = Math.max(ut0 ? ut0.width : 0, ut1 ? ut1.width : 0);
+    const boxW = Math.min(host.cellSize - 20, Math.max(76, Math.ceil(textW) + 24));
+    const boxH = 46;
+
+    const g = info.getComponent(Graphics);
+    if (!g) return;
+    g.clear();
+    g.fillColor = withAlpha(Color.WHITE, 205);
+    g.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, 12);
+    g.fill();
+    g.lineWidth = 1.2;
+    g.strokeColor = withAlpha(colorOf('ink'), 26);
+    g.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, 12);
+    g.stroke();
+}
+
+function clearCropInfo(host: CropViewHost, i: number) {
+    const info = host.cropInfo[i];
+    if (info && info.isValid) info.destroy();
+    host.cropInfo[i] = null;
 }
 
 /** 成熟：头顶「收取」提示 */

@@ -43,6 +43,14 @@ export const COLOR_HEX = {
     grain: '#D9A441',
     /** 灵石图标 */
     stone: '#A8C3D4',
+    /** 妖丹（暂无美术，背包里用这个色画占位圆） */
+    demonCore: '#8E6BAF',
+    /** 灵力条填充：通透青绿 */
+    stamBarFill: '#6FBF73',
+    /** 灵力条底槽：极浅灰白 */
+    stamTrack: '#F4F8F4',
+    /** 灵力数值文字：深青 */
+    stamText: '#2F4F4F',
 };
 
 /** '#RRGGBB' → cc.Color */

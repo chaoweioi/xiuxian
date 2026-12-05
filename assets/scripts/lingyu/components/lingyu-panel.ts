@@ -7,11 +7,21 @@ import { fs } from '../../shared/constants/game-config';
 import { TABS, VIEW_INSET, TAB_H, STAM_H } from '../constants/lingyu-layout';
 import { DialogButton, AddLabelFn } from '../types/lingyu-types';
 import { buildTabs as buildTabBar, applyTabState, buildPlaceholder } from './tab-bar';
-import { TopHud } from '../../shared/components/top-hud';
-import { FieldGrid } from './field-grid';
+import { FieldGrid, HarvestFly } from './field-grid';
 import { StaminaBar } from './stamina-bar';
+import { showBagPanel } from './bag-panel';
+import { player } from '../../shared/services/player-state';
 
 const { ccclass } = _decorator;
+
+/** 灵力条上方的按钮行：左背包 / 中离线开关 / 右一键收获 */
+const BAG_BTN_W = 130;
+const HARVEST_ALL_W = 190;
+const AUTO_HARVEST_W = 200;
+const HARVEST_BTN_H = 56;
+const HARVEST_BTN_GAP = 14;
+/** 按钮中心相对灵力条中心的纵向偏移 */
+const HARVEST_BTN_OFFSET_Y = 40;
 
 /**
  * 灵域页：顶部沿用共用 TopHud；六个 Tab 切换内容；
@@ -43,6 +53,15 @@ export class LingyuPanel extends Component {
     private stamina!: StaminaBar;
     private grid!: FieldGrid;
 
+    /** 一键收获按钮的绘制对象：随「有没有成熟作物」切换金 / 灰 */
+    private harvestAllG: Graphics | null = null;
+    private harvestAllLabel: Label | null = null;
+    private harvestAllReady = false;
+    /** 离线自动收获开关（筑基期后才显示） */
+    private autoHarvestBtn: Node | null = null;
+    /** 左下角的背包入口：收获的作物统一飞向它 */
+    private bagBtn: Node | null = null;
+
     /** 传给子视图的 addLabel：保持 this 绑定 */
     private readonly addLabelFn: AddLabelFn = (parent, text, size, color, x, y, ax, ay, bold) =>
         this.addLabel(parent, text, size, color, x, y, ax, ay, bold);
@@ -52,12 +71,22 @@ export class LingyuPanel extends Component {
         this.stamina.refresh();
     }
 
+    /** 每次切到灵域：把冷启动时离线自动收获的结果提示一次 */
+    onEnable() {
+        const notice = player.takeOfflineHarvest();
+        if (notice) this.toast(`离线自动收获 · ${notice.count} 株 +${notice.grain} 灵谷`);
+        this.refreshHarvestAllState();
+        this.refreshAutoHarvestVisibility();
+    }
+
     update(dt: number) {
         this.refreshTimer += dt;
         if (this.refreshTimer >= 0.25) {
             this.refreshTimer = 0;
             this.stamina.refresh();
             this.grid.refreshCrops();
+            this.refreshHarvestAllState();
+            this.refreshAutoHarvestVisibility();
         }
     }
 
@@ -81,35 +110,67 @@ export class LingyuPanel extends Component {
             toast: (text) => this.toast(text),
             showDialog: (title, lines, buttons) => this.showDialog(title, lines, buttons),
             onGridHeight: (h) => this.onGridHeight(h),
+            flyGrain: (items, grain, prefix) => this.flyGrain(items, grain, prefix),
         });
 
         this.buildTabs();
         this.buildScrollView();
         this.buildStaminaBar();
         this.buildHarvestAll();
+        this.buildAutoHarvestToggle();
+        this.buildBagButton();
     }
 
-    /** 灵力条上方的「一键收获」 */
+    /** 按钮行最左侧：打开背包 */
+    private buildBagButton() {
+        const bw = BAG_BTN_W;
+        const bh = HARVEST_BTN_H;
+        const btn = new Node('bagBtn');
+        btn.layer = Layers.Enum.UI_2D;
+        btn.addComponent(UITransform).setContentSize(bw, bh);
+        this.node.addChild(btn);
+        btn.setPosition(-this.viewW / 2 + bw / 2,
+            this.stamY + STAM_H / 2 + HARVEST_BTN_OFFSET_Y, 0);
+
+        // 常驻入口用白底描边，不跟金 / 灰的行动按钮抢注意力
+        const g = btn.addComponent(Graphics);
+        g.fillColor = withAlpha(Color.WHITE, 240);
+        g.roundRect(-bw / 2, -bh / 2, bw, bh, bh / 2);
+        g.fill();
+        g.lineWidth = 1.5;
+        g.strokeColor = colorOf('ink', 70);
+        g.roundRect(-bw / 2, -bh / 2, bw, bh, bh / 2);
+        g.stroke();
+
+        this.addLabelFn(btn, '背包', 18, colorOf('ink'), 0, 0, 0.5, 0.5, true);
+        this.bagBtn = btn;
+
+        btn.on(Node.EventType.TOUCH_END, () => {
+            showBagPanel({
+                page: this.node,
+                addLabel: this.addLabelFn,
+                loadPlantFrame: this.grid.loadPlantFrame,
+            });
+        });
+    }
+
+    /** 灵力条上方的「一键收获」：有成熟作物才是金色，否则和离线开关的关闭态一样 */
     private buildHarvestAll() {
-        const bw = 190;
-        const bh = 56;
+        const bw = HARVEST_ALL_W;
+        const bh = HARVEST_BTN_H;
         const btn = new Node('harvestAll');
         btn.layer = Layers.Enum.UI_2D;
         btn.addComponent(UITransform).setContentSize(bw, bh);
         this.node.addChild(btn);
         // 灵力条上边、靠右，少挡田块
-        btn.setPosition(this.viewW / 2 - bw / 2, this.stamY + STAM_H / 2 + 40, 0);
+        btn.setPosition(this.viewW / 2 - bw / 2, this.stamY + STAM_H / 2 + HARVEST_BTN_OFFSET_Y, 0);
 
         const g = btn.addComponent(Graphics);
-        g.fillColor = withAlpha(colorOf('breakGold'), 245);
-        g.roundRect(-bw / 2, -bh / 2, bw, bh, bh / 2);
-        g.fill();
-        g.lineWidth = 1.5;
-        g.strokeColor = withAlpha(colorOf('ink'), 40);
-        g.roundRect(-bw / 2, -bh / 2, bw, bh, bh / 2);
-        g.stroke();
-
-        this.addLabelFn(btn, '一键收获', 18, colorOf('ink'), 0, 0, 0.5, 0.5, true);
+        const label = this.addLabelFn(btn, '一键收获', 18, colorOf('ink'), 0, 0, 0.5, 0.5, true);
+        this.harvestAllG = g;
+        this.harvestAllLabel = label;
+        this.harvestAllReady = this.grid.hasRipe();
+        this.paintPill(g, label, bw, bh, this.harvestAllReady);
 
         btn.on(Node.EventType.TOUCH_END, () => {
             const res = this.grid.harvestAll();
@@ -117,32 +178,89 @@ export class LingyuPanel extends Component {
                 this.toast('还没有成熟的作物');
                 return;
             }
-            this.flyGrain(res.positions, res.grain);
+            this.flyGrain(res.items, res.grain);
         });
     }
 
-    /** 每株灵麦从田里飞向右上角资源栏 */
-    private flyGrain(positions: Vec3[], grain: number) {
-        const vis = view.getVisibleSize();
-        // 优先向顶栏要灵谷格子的真实位置；拿不到再用布局常量兜底
-        let target = new Vec3(vis.width / 2 - 270, vis.height / 2 - 124, 0);
-        const hud = this.node.getComponent(TopHud);
-        const world = hud ? hud.getGrainIconPosition() : null;
-        const pageUT = this.node.getComponent(UITransform);
-        if (world && pageUT) target = pageUT.convertToNodeSpaceAR(world);
+    /** 一键收获的亮 / 暗只跟「有没有成熟作物」走，状态没变就不重画 */
+    private refreshHarvestAllState() {
+        const ready = this.grid.hasRipe();
+        if (ready === this.harvestAllReady) return;
+        this.harvestAllReady = ready;
+        if (this.harvestAllG && this.harvestAllLabel) {
+            this.paintPill(this.harvestAllG, this.harvestAllLabel,
+                HARVEST_ALL_W, HARVEST_BTN_H, ready);
+        }
+    }
 
-        positions.forEach((from, i) => {
+    /** 胶囊按钮的两种状态：可用（金）/ 不可用（灰），两颗按钮共用同一套配色 */
+    private paintPill(g: Graphics, label: Label, w: number, h: number, on: boolean) {
+        g.clear();
+        g.fillColor = on ? withAlpha(colorOf('breakGold'), 245) : withAlpha(colorOf('ink'), 52);
+        g.roundRect(-w / 2, -h / 2, w, h, h / 2);
+        g.fill();
+        g.lineWidth = 1.5;
+        g.strokeColor = on ? withAlpha(colorOf('ink'), 40) : withAlpha(colorOf('ink'), 96);
+        g.roundRect(-w / 2, -h / 2, w, h, h / 2);
+        g.stroke();
+        label.color = on ? colorOf('ink') : withAlpha(colorOf('ink'), 185);
+    }
+
+    /** 「一键收获」左边的「离线·自动收获」开关：开启后离线期间成熟的作物进游戏时直接入账 */
+    private buildAutoHarvestToggle() {
+        const bw = AUTO_HARVEST_W;
+        const bh = HARVEST_BTN_H;
+        const btn = new Node('autoHarvestToggle');
+        btn.layer = Layers.Enum.UI_2D;
+        btn.addComponent(UITransform).setContentSize(bw, bh);
+        this.node.addChild(btn);
+        btn.setPosition(
+            this.viewW / 2 - HARVEST_ALL_W - HARVEST_BTN_GAP - bw / 2,
+            this.stamY + STAM_H / 2 + HARVEST_BTN_OFFSET_Y, 0,
+        );
+
+        const g = btn.addComponent(Graphics);
+        const label = this.addLabelFn(btn, '离线·自动收获', 15, colorOf('ink'), 0, 0, 0.5, 0.5, true);
+        const paint = () => this.paintPill(g, label, bw, bh, player.offlineAutoHarvest);
+        paint();
+
+        this.autoHarvestBtn = btn;
+        btn.active = player.autoHarvestUnlocked;
+
+        btn.on(Node.EventType.TOUCH_END, () => {
+            player.setOfflineAutoHarvest(!player.offlineAutoHarvest);
+            paint();
+            this.toast(player.offlineAutoHarvest ? '已开启：离线时成熟作物自动收取' : '已关闭：离线作物需要手动收');
+        });
+    }
+
+    /** 离线自动收获的功能门槛：没到筑基期整颗按钮不出现 */
+    private refreshAutoHarvestVisibility() {
+        const btn = this.autoHarvestBtn;
+        if (!btn || !btn.isValid) return;
+        const unlocked = player.autoHarvestUnlocked;
+        if (btn.active !== unlocked) btn.active = unlocked;
+    }
+
+    /** 收获的作物飞向左下角背包：单株和一键共用，每株用自己那张图 */
+    private flyGrain(items: HarvestFly[], grain: number, prefix = '一键收获') {
+        // 落点就是背包按钮的位置（同属页面节点，坐标可直接用）
+        let target = new Vec3(-this.viewW / 2 + BAG_BTN_W / 2,
+            this.stamY + STAM_H / 2 + HARVEST_BTN_OFFSET_Y, 0);
+        if (this.bagBtn && this.bagBtn.isValid) target = this.bagBtn.position.clone();
+
+        items.forEach((item, i) => {
             this.scheduleOnce(() => {
                 const n = new Node('flyGrain');
                 n.layer = Layers.Enum.UI_2D;
                 n.addComponent(UITransform).setContentSize(48, 48);
                 this.node.addChild(n);
-                n.setPosition(from);
+                n.setPosition(item.pos);
 
                 const sp = n.addComponent(Sprite);
                 sp.sizeMode = Sprite.SizeMode.CUSTOM;
                 sp.trim = true;
-                this.grid.loadPlantFrame('灵麦', (frame) => {
+                this.grid.loadPlantFrame(item.art, (frame) => {
                     if (!frame || !n.isValid) return;
                     sp.spriteFrame = frame;
                     const r = frame.rect;
@@ -151,14 +269,18 @@ export class LingyuPanel extends Component {
                     n.getComponent(UITransform)!.setContentSize(r.width * k, r.height * k);
                 });
 
+                // 前段边飞边缓慢放大，后段收进背包时缩小
+                const start = item.pos.clone();
+                const mid = new Vec3((start.x + target.x) / 2, (start.y + target.y) / 2, 0);
                 tween(n)
-                    .to(0.55, { position: target, scale: new Vec3(0.5, 0.5, 1) }, { easing: 'quadIn' })
+                    .to(0.28, { position: mid, scale: new Vec3(1.35, 1.35, 1) }, { easing: 'sineOut' })
+                    .to(0.27, { position: target, scale: new Vec3(0.5, 0.5, 1) }, { easing: 'quadIn' })
                     .call(() => { if (n.isValid) n.destroy(); })
                     .start();
             }, i * 0.05);
         });
 
-        this.toast(`一键收获 · +${grain} 灵谷`);
+        this.toast(`${prefix} · +${grain} 灵谷`);
     }
 
     private buildStaminaBar() {

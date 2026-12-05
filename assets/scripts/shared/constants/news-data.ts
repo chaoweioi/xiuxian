@@ -91,7 +91,7 @@ export const NEWS: NewsItem[] = [
     {
         id: 's01', category: 'sect', icon: '宗门修士动态', time: '今日巳时',
         title: '有道友突破筑基期',
-        content: '道友【青木散人】刚刚突破了筑基期，天降祥瑞，引得数百只飞鸟盘旋。',
+        content: '道友【测试】刚刚突破了筑基期，天降祥瑞，引得数百只飞鸟盘旋。',
         link: { page: 'tupo' },
     },
     {
@@ -113,7 +113,7 @@ export const NEWS: NewsItem[] = [
     {
         id: 's05', category: 'sect', icon: '宗门修士动态', time: '今日申时',
         title: '单挑百年树妖成功',
-        content: '恭喜道友【青木散人】在【讨伐】中单挑击败了百年树妖，获得了“伐木工之王”的称号。',
+        content: '恭喜道友【测试】在【讨伐】中单挑击败了百年树妖，获得了“伐木工之王”的称号。',
         link: { page: 'taofa' },
     },
     {

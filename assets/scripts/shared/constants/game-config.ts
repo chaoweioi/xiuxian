@@ -4,8 +4,14 @@
  */
 export const GAME_CONFIG = {
     /**
+     * 开发调试模式：true 时下面所有调试开关才生效，并且不会扣任何物资。
+     * 打包（测试包 / 正式包）必须保持 false。
+     */
+    devMode: true,
+
+    /**
      * 调试开关：固定「炼气三层 + 修为满 + 材料足」，方便反复测突破演出
-     * 上线前改成 false（关掉后读存档的原始数据）
+     * 只在 devMode 打开时生效
      */
     debugBreakTest: false,
 
@@ -14,7 +20,7 @@ export const GAME_CONFIG = {
 
     /**
      * 开发模式：不消耗任何物资（体力/突破材料/解锁木材/种子）
-     * 上线前改成 false
+     * 只在 devMode 打开时生效
      */
     devNoCost: true,
 
@@ -67,24 +73,42 @@ export const GAME_CONFIG = {
     /** 打坐任务：需要修为 */
     meditateNeed: 300,
 
+    /** 活跃任务奖励：伐木 → 灵木 */
+    taskRewardWood: 20,
+    /** 活跃任务奖励：种植 → 灵谷 */
+    taskRewardGrain: 30,
+    /** 活跃任务奖励：打坐 → 灵石 */
+    taskRewardStone: 20,
+
     /** 砍树消耗灵力 */
     chopCost: 5,
     /** 种田消耗灵力 */
     plantCost: 10,
     /** 灵域·百草园：嫩芽阶段时长（秒） */
-    cropSproutSec: 8,
+    cropSproutSec: 60,
     /** 灵域·百草园：生长中阶段时长（秒），过后成熟 */
-    cropGrowSec: 12,
+    cropGrowSec: 120,
     /** 灵域·百草园：收一株成熟作物得到的灵谷 */
     cropHarvestGrain: 10,
 
+    /** 开发模式下作物成熟时长（秒）：devMode 打开时所有作物都按这个速度长，方便测试 */
+    devCropRipeSec: 20,
+
     /** 灵域·百草园：第一块追加土地的解锁木材消耗 */
-    unlockFieldWoodBase: 1,
+    unlockFieldWoodBase: 500,
     /** 之后每多解锁一块，消耗按这个倍率上涨（500 → 800 → 1280 …） */
     unlockFieldWoodGrowth: 1.6,
+
+    /** 离线自动收获：达到这个境界（REALMS 下标）才显示开关、才生效。9 = 筑基初期 */
+    autoHarvestUnlockRealmIndex: 9,
 };
 
 /** 字号统一缩放 */
 export function fs(size: number): number {
     return Math.round(size * GAME_CONFIG.fontScale);
+}
+
+/** 调试开关统一收口：只有 devMode 打开时，debugBreakTest / devNoCost 这类开关才真正生效 */
+export function debugOn(flag: boolean): boolean {
+    return GAME_CONFIG.devMode && flag;
 }

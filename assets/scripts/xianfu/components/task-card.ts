@@ -66,8 +66,18 @@ export class TaskCard {
                 sp.spriteFrame = frame;
             });
 
-            const text = addLabel(card, '', 16, colorOf('ink'),
-                -CARD_W / 2 + 20 + TASK_ICON + 16, rowY, 0, 0.5);
+            // 任务行占两行：上面是进度，下面是完成奖励（签到只有一行，保持居中）
+            const hasReward = def.kind !== 'sign';
+            const textY = hasReward ? rowY + 11 : rowY;
+            const textX = -CARD_W / 2 + 20 + TASK_ICON + 16;
+
+            const text = addLabel(card, '', 16, colorOf('ink'), textX, textY, 0, 0.5);
+
+            if (hasReward) {
+                const reward = player.taskReward(def.kind);
+                addLabel(card, `完成奖励　${reward.name} x${reward.amount}`, 13,
+                    withAlpha(colorOf('ink'), 145), textX, rowY - 16, 0, 0.5);
+            }
 
             const btn = new Node('taskBtn');
             btn.layer = Layers.Enum.UI_2D;
@@ -99,12 +109,27 @@ export class TaskCard {
                 enabled = !signed;
                 grayText = signed;
             } else {
-                if (r.kind === 'wood') text = `伐木　${player.woodTimes} / ${GAME_CONFIG.woodNeed} 次`;
-                else if (r.kind === 'plant') text = `种植　${player.plantTimes} / ${GAME_CONFIG.plantNeed} 次`;
-                else text = `打坐修为　${player.meditateExp} / ${GAME_CONFIG.meditateNeed}`;
+                let cur = 0;
+                let max = 0;
+                if (r.kind === 'wood') { cur = player.woodTimes; max = GAME_CONFIG.woodNeed; }
+                else if (r.kind === 'plant') { cur = player.plantTimes; max = GAME_CONFIG.plantNeed; }
+                else { cur = player.meditateExp; max = GAME_CONFIG.meditateNeed; }
 
-                enabled = player.canClaim(r.kind);
-                btnText = enabled ? '领取' : '前往';
+                // 领完后继续累计也不超过上限，数字停在达标那一刻
+                const shown = Math.min(cur, max);
+                if (r.kind === 'wood') text = `伐木　${shown} / ${max} 次`;
+                else if (r.kind === 'plant') text = `种植　${shown} / ${max} 次`;
+                else text = `打坐修为　${shown} / ${max}`;
+
+                if (player.isTaskDone(r.kind)) {
+                    // 今天已经领过：按钮固定灰「已完成」，次日刷新才恢复
+                    btnText = '已完成';
+                    enabled = false;
+                    grayText = true;
+                } else {
+                    enabled = player.canClaim(r.kind);
+                    btnText = enabled ? '领取' : '前往';
+                }
             }
 
             r.text.string = text;
