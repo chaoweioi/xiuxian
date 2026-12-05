@@ -9,6 +9,7 @@ import {
 } from 'cc';
 import { colorOf, withAlpha } from '../../shared/constants/game-colors';
 import { GAME_CONFIG } from '../../shared/constants/game-config';
+import { SEEDS } from '../../shared/constants/seeds';
 import { player } from '../../shared/services/player-state';
 import {
     FieldState, AddLabelFn, ToastFn, ShowDialogFn, LoadPlantFrameFn,
@@ -27,6 +28,15 @@ export interface FieldGridHost {
     showDialog: ShowDialogFn;
     /** 行数变化后由主组件同步面板 / 内容区高度 */
     onGridHeight: (h: number) => void;
+    /** 收获入账后的飞入动画（单株和一键收获共用），每株带上自己的作物图 */
+    flyGrain: (items: HarvestFly[], grain: number, prefix?: string) => void;
+}
+
+/** 一株要飞向顶栏的作物 */
+export interface HarvestFly {
+    pos: Vec3;
+    /** bundles/plants 下的作物图名 */
+    art: string;
 }
 
 export class FieldGrid {
@@ -44,6 +54,8 @@ export class FieldGrid {
     cropStage: string[] = [];
     /** 成熟光圈等特效节点（独立于作物，避免盖在作物上面） */
     cropFx: (Node | null)[] = [];
+    /** 土块底部的作物信息块 */
+    cropInfo: (Node | null)[] = [];
     cellSize = 0;
 
     /** bundles 缓存 + 作物图缓存 */
@@ -85,6 +97,7 @@ export class FieldGrid {
         this.cropNodes = [];
         this.cropStage = [];
         this.cropFx = [];
+        this.cropInfo = [];
 
         const PAD = 30;
         const GAP = 24;      // 左右列间距
@@ -292,35 +305,70 @@ export class FieldGrid {
         this.host.toast('已种下');
     }
 
-    /** 收成熟作物 → 灵谷 */
+    /** 收成熟作物 → 灵谷，并让这一株飞向顶栏灵谷数字 */
     harvestField(i: number) {
         const data = player.crops[String(i)];
         if (!data) return;
-        if (stageOf(data.plantedAt) !== 'ripe') {
+        if (stageOf(data.plantedAt, data.seed) !== 'ripe') {
             this.host.toast('还没成熟');
             return;
         }
+
+        // 刷新会销毁作物节点，先把飞入起点换算到页面坐标系
+        const from = this.harvestOrigin(i);
+        const grain = GAME_CONFIG.cropHarvestGrain;
+        const art = this.artOf(data.seed);
+
         player.harvestCrop(i);
-        player.grain += GAME_CONFIG.cropHarvestGrain;
+        player.grain += grain;
         player.save();
         this.refreshField(i);
-        this.host.toast(`收获 ${GAME_CONFIG.cropHarvestGrain} 灵谷`);
+
+        this.host.flyGrain(from ? [{ pos: from, art }] : [], grain, '收获');
+    }
+
+    /** 某种子对应的作物图（bundles/plants 下的名字） */
+    private artOf(seedId: string): string {
+        const seed = SEEDS.find((s) => s.id === seedId);
+        return seed ? seed.crop : '灵谷';
+    }
+
+    /** 该格作物在页面节点坐标系里的位置；作物节点没了就退回土块中心 */
+    private harvestOrigin(i: number): Vec3 | null {
+        const pageUT = this.host.page.getComponent(UITransform);
+        if (!pageUT) return null;
+        const crop = this.cropNodes[i];
+        const node = crop && crop.isValid ? crop : this.fieldCells[i];
+        if (!node || !node.isValid) return null;
+        return pageUT.convertToNodeSpaceAR(node.getWorldPosition());
+    }
+
+    /** 是否至少有一株成熟可收（一键收获按钮的亮暗跟它走） */
+    hasRipe(): boolean {
+        for (const key of Object.keys(player.crops)) {
+            const c = player.crops[key];
+            if (c && stageOf(c.plantedAt, c.seed) === 'ripe') return true;
+        }
+        return false;
     }
 
     /** 一键收走所有成熟作物；没有成熟作物返回 null */
-    harvestAll(): { positions: Vec3[]; grain: number } | null {
+    harvestAll(): { items: HarvestFly[]; grain: number } | null {
         const pageUT = this.host.page.getComponent(UITransform);
-        const positions: Vec3[] = [];
+        const items: HarvestFly[] = [];
         let grain = 0;
         let count = 0;
 
         for (let i = 0; i < this.fieldCells.length; i += 1) {
             const data = player.crops[String(i)];
-            if (!data || stageOf(data.plantedAt) !== 'ripe') continue;
+            if (!data || stageOf(data.plantedAt, data.seed) !== 'ripe') continue;
 
             const crop = this.cropNodes[i];
             if (crop && crop.isValid && pageUT) {
-                positions.push(pageUT.convertToNodeSpaceAR(crop.getWorldPosition()));
+                items.push({
+                    pos: pageUT.convertToNodeSpaceAR(crop.getWorldPosition()),
+                    art: this.artOf(data.seed),
+                });
             }
             player.harvestCrop(i);
             this.refreshField(i);
@@ -331,7 +379,7 @@ export class FieldGrid {
         if (count === 0) return null;
         player.grain += grain;
         player.save();
-        return { positions, grain };
+        return { items, grain };
     }
 
     /** 只刷新一格：状态 + 作物 */

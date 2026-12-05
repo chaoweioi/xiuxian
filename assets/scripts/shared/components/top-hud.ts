@@ -1,6 +1,7 @@
 import {
     _decorator, Component, Node, UITransform, Label, Graphics, Layers,
-    view, Color, tween, UIOpacity, Sprite, SpriteFrame, resources, Mask, Vec3,
+    view, Color, tween, Tween, UIOpacity, Sprite, SpriteFrame, resources, Mask, Vec3,
+    assetManager, AssetManager,
 } from 'cc';
 import { LoadingScreen } from './loading-screen';
 import { colorOf, withAlpha } from '../constants/game-colors';
@@ -9,7 +10,7 @@ import { player } from '../services/player-state';
 
 const { ccclass } = _decorator;
 
-const DAO_NAME = '青木散人';
+const DAO_NAME = '测试';
 
 // 布局（设计分辨率 720 宽）
 const SAFE_TOP = 96;   // 顶部留白，避开微信右上角胶囊
@@ -43,6 +44,8 @@ export class TopHud extends Component {
     private avatarTimer = 0;
     private hudTimer = 0;
     private tipNode: Node | null = null;
+    /** 首帧只对齐数值、不播放跳动，避免刚进游戏三个数字一起弹 */
+    private resPrimed = false;
 
     onLoad() {
         this.build();
@@ -60,14 +63,6 @@ export class TopHud extends Component {
     private reveal() {
         if (this.hud) this.hud.active = true;
         this.refresh();
-    }
-
-    /** 灵谷数值所在的世界坐标：给跨页面的飞入动画当落点 */
-    getGrainIconPosition(): Vec3 | null {
-        if (!this.grainValue || !this.grainValue.node || !this.grainValue.node.isValid) return null;
-        const p = new Vec3();
-        this.grainValue.node.getWorldPosition(p);
-        return p;
     }
 
     /** 外部控制整条顶部栏显隐（突破页要隐藏它） */
@@ -182,23 +177,29 @@ export class TopHud extends Component {
         nl.color = colorOf('ink');
         nl.horizontalAlign = Label.HorizontalAlign.LEFT;
 
-        // 灵石：图标 + 数量，整块可点
+        // 灵石：图标 + 数量，整块可点；图标左沿与道号左沿对齐
+        const STONE_ICON = 30;
+        const STONE_HIT_W = STONE_ICON + 110;
+        const STONE_GAP = 6;          // 图标与数字之间
+        const stoneY = y - 19;        // 图标变大后整行下移一点，避免压到道号
+
         const stone = new Node('stone');
         stone.layer = Layers.Enum.UI_2D;
-        stone.addComponent(UITransform).setContentSize(80, 30);
+        stone.addComponent(UITransform).setContentSize(STONE_HIT_W, STONE_ICON + 10);
+        stone.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
         parent.addChild(stone);
-        stone.setPosition(textX + 30, y - 15, 0);
+        stone.setPosition(textX, stoneY, 0);
 
         const hitS = stone.addComponent(Graphics);
         hitS.fillColor = new Color(0, 0, 0, 2);
-        hitS.rect(-40, -15, 80, 30);
+        hitS.rect(0, -(STONE_ICON + 10) / 2, STONE_HIT_W, STONE_ICON + 10);
         hitS.fill();
 
         const si = new Node('stoneIcon');
         si.layer = Layers.Enum.UI_2D;
-        si.addComponent(UITransform).setContentSize(26, 26);
+        si.addComponent(UITransform).setContentSize(STONE_ICON, STONE_ICON);
         stone.addChild(si);
-        si.setPosition(-26, 0, 0);
+        si.setPosition(STONE_ICON / 2, 0, 0);
 
         const sip = si.addComponent(Sprite);
         sip.sizeMode = Sprite.SizeMode.CUSTOM;
@@ -212,16 +213,16 @@ export class TopHud extends Component {
         sv.layer = Layers.Enum.UI_2D;
         sv.addComponent(UITransform);
         stone.addChild(sv);
-        sv.setPosition(-8, 0, 0);
+        sv.setPosition(STONE_ICON + STONE_GAP, 0, 0);
         sv.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
         const sl = sv.addComponent(Label);
         sl.string = '0';
-        sl.fontSize = fs(15);
-        sl.lineHeight = fs(18);
+        sl.fontSize = fs(18);
+        sl.lineHeight = fs(22);
         sl.color = colorOf('ink', 190);
         this.stoneValue = sl;
 
-        stone.on(Node.EventType.TOUCH_END, () => this.showResTip('stone', textX + 30, y - 15));
+        stone.on(Node.EventType.TOUCH_END, () => this.showResTip('stone', textX + 40, stoneY));
     }
 
     // ---------------------------------------------------------------- 灵木 / 灵谷
@@ -235,8 +236,7 @@ export class TopHud extends Component {
         this.grainValue = this.buildResCell(parent, grainX, y, 'grain');
     }
 
-    private buildResCell(parent: Node, x: number, y: number, kind: 'wood' | 'grain'): Label {
-        const cell = new Node('res_' + kind);
+    private buildResCell(parent: Node, x: number, y: number, kind: 'wood' | 'grain'): Label {        const cell = new Node('res_' + kind);
         cell.layer = Layers.Enum.UI_2D;
         cell.addComponent(UITransform).setContentSize(100, 44);
         parent.addChild(cell);
@@ -260,11 +260,23 @@ export class TopHud extends Component {
         const sp = icon.addComponent(Sprite);
         sp.sizeMode = Sprite.SizeMode.CUSTOM;
         sp.trim = false;
-        const resName = kind === 'wood' ? '灵木' : '灵谷';
-        resources.load(`icon/${resName}/spriteFrame`, SpriteFrame, (err, frame) => {
-            if (!err && frame) sp.spriteFrame = frame;
-            else console.warn(`[TopHud] ${resName}图标加载失败`, err);
-        });
+        if (kind === 'grain') {
+            // 灵谷用 bundles/plants 下的作物图，和百草园里长的是同一张
+            sp.trim = true;
+            this.loadBundleFrame('灵谷', (frame) => {
+                if (!frame || !sp.isValid) return;
+                sp.spriteFrame = frame;
+                const r = frame.rect;
+                if (r.width <= 0 || r.height <= 0) return;
+                const k = Math.min(30 / r.width, 30 / r.height);
+                icon.getComponent(UITransform)!.setContentSize(r.width * k, r.height * k);
+            });
+        } else {
+            resources.load(`icon/${kind === 'wood' ? '灵木' : '灵谷'}/spriteFrame`, SpriteFrame, (err, frame) => {
+                if (!err && frame) sp.spriteFrame = frame;
+                else console.warn(`[TopHud] ${kind === 'wood' ? '灵木' : '灵谷'}图标加载失败`, err);
+            });
+        }
 
         const num = new Node('value');
         num.layer = Layers.Enum.UI_2D;
@@ -282,10 +294,28 @@ export class TopHud extends Component {
         return l;
     }
 
+    /** 从 bundles/plants 取一张作物图（顶栏灵谷图标用） */
+    private loadBundleFrame(art: string, cb: (frame: SpriteFrame | null) => void) {
+        assetManager.loadBundle('bundles', (err, bundle: AssetManager.Bundle) => {
+            if (err || !bundle) {
+                console.warn('[TopHud] bundles 加载失败', err);
+                cb(null);
+                return;
+            }
+            bundle.load(`plants/${art}/spriteFrame`, SpriteFrame, (e, frame) => {
+                if (e || !frame) {
+                    console.warn(`[TopHud] 作物图加载失败：${art}`, e);
+                    cb(null);
+                    return;
+                }
+                cb(frame);
+            });
+        });
+    }
+
     // ---------------------------------------------------------------- 境界 + 进度条
 
-    private buildRealm(parent: Node, left: number, right: number, y: number) {
-        const name = new Node('realm');
+    private buildRealm(parent: Node, left: number, right: number, y: number) {        const name = new Node('realm');
         name.layer = Layers.Enum.UI_2D;
         name.addComponent(UITransform);
         parent.addChild(name);
@@ -432,9 +462,10 @@ export class TopHud extends Component {
 
         this.realmLabel.string = p.realm;
         this.expNum.string = `${Math.min(p.exp, p.need)} / ${p.need}`;
-        this.stoneValue.string = String(p.stone);
-        this.woodValue.string = String(p.wood);
-        this.grainValue.string = String(p.grain);
+        this.applyResValue(this.stoneValue, p.stone);
+        this.applyResValue(this.woodValue, p.wood);
+        this.applyResValue(this.grainValue, p.grain);
+        this.resPrimed = true;
 
         const full = ratio >= 0.9;
         this.barGlow.active = full;
@@ -447,5 +478,21 @@ export class TopHud extends Component {
             g.fill();
         }
         void this.barFill;
+    }
+
+    /** 资源数字变化时弹一下：瞬间放大 1.3，0.2 秒 backOut 回弹到 1，像心跳一样提醒「数字变了」 */
+    private applyResValue(label: Label, value: number) {
+        const text = String(value);
+        if (label.string === text) return;
+
+        const first = !this.resPrimed;
+        label.string = text;
+        if (first) return;
+
+        const n = label.node;
+        // 连续变动时不要叠加缩放，重开一次
+        Tween.stopAllByTarget(n);
+        n.setScale(1.3, 1.3, 1);
+        tween(n).to(0.2, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' }).start();
     }
 }

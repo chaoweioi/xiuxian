@@ -1,6 +1,5 @@
-import { Node, UITransform, Label, Graphics, Sprite, SpriteFrame, Layers, resources, Color } from 'cc';
+﻿import { Node, UITransform, Label, Graphics, Sprite, SpriteFrame, Layers, resources, Color, tween, UIOpacity } from 'cc';
 import { colorOf, withAlpha } from '../../shared/constants/game-colors';
-import { GAME_CONFIG } from '../../shared/constants/game-config';
 import { player } from '../../shared/services/player-state';
 import { CARD_W, CARD_H, CARD2_H, CARD_GAP, BAR_W, BAR_H_BIG } from '../constants/xianfu-layout';
 import { addLabel } from './ui-kit';
@@ -13,6 +12,8 @@ export class SpiritCard {
     private stamRate: Label = null!;
     private stamTime: Label = null!;
     private stamBarG: Graphics = null!;
+    /** 满灵力时的柔光层 */
+    private stamGlow: Node | null = null;
 
     build(parent: Node) {
         const card = new Node('StaminaCard');
@@ -59,18 +60,49 @@ export class SpiritCard {
         addLabel(card, '灵力', 26, colorOf('ink'), -CARD_W / 2 + 28, -34, 0, 0.5, true);
         this.stamRate = addLabel(card, '', 14, withAlpha(colorOf('ink'), 140), CARD_W / 2 - 28, -34, 1, 0.5);
 
-        this.stamValue = addLabel(card, '', 30, colorOf('ink'), 0, -74, 0.5, 0.5, true);
+        this.stamValue = addLabel(card, '', 30, colorOf('stamText'), 0, -68, 0.5, 0.5, true);
         addLabel(card,
             `每 5 分钟 +1`,
-            13, withAlpha(colorOf('ink'), 150), 0, -104);
+            13, withAlpha(colorOf('ink'), 150), 0, -106);
+
+        // 满灵力时的柔光：几层青绿描边在条外，呼吸式明暗（不用 customMaterial，避免白方块）
+        const glow = new Node('stamGlow');
+        glow.layer = Layers.Enum.UI_2D;
+        glow.addComponent(UITransform).setContentSize(BAR_W, BAR_H_BIG);
+        card.addChild(glow);
+        glow.setPosition(0, -154, 0);
+        glow.active = false;
+        this.stamGlow = glow;
+
+        const gg = glow.addComponent(Graphics);
+        const rings = [
+            { pad: 2, alpha: 110, width: 2 },
+            { pad: 5, alpha: 60, width: 3 },
+            { pad: 9, alpha: 26, width: 4 },
+        ];
+        for (const r of rings) {
+            gg.lineWidth = r.width;
+            gg.strokeColor = colorOf('stamBarFill', r.alpha);
+            gg.roundRect(-BAR_W / 2 - r.pad, -BAR_H_BIG / 2 - r.pad,
+                BAR_W + r.pad * 2, BAR_H_BIG + r.pad * 2, BAR_H_BIG / 2 + r.pad);
+            gg.stroke();
+        }
+        const gop = glow.addComponent(UIOpacity);
+        gop.opacity = 255;
+        tween(gop)
+            .to(0.9, { opacity: 120 }, { easing: 'sineInOut' })
+            .to(0.9, { opacity: 255 }, { easing: 'sineInOut' })
+            .union()
+            .repeatForever()
+            .start();
 
         const track = new Node('stamTrack');
         track.layer = Layers.Enum.UI_2D;
         track.addComponent(UITransform).setContentSize(BAR_W, BAR_H_BIG);
         card.addChild(track);
-        track.setPosition(0, -132, 0);
+        track.setPosition(0, -154, 0);
         const tg = track.addComponent(Graphics);
-        tg.fillColor = colorOf('ink', 26);
+        tg.fillColor = colorOf('stamTrack', 190);
         tg.roundRect(-BAR_W / 2, -BAR_H_BIG / 2, BAR_W, BAR_H_BIG, BAR_H_BIG / 2);
         tg.fill();
 
@@ -80,16 +112,13 @@ export class SpiritCard {
         ft.setContentSize(BAR_W, BAR_H_BIG);
         ft.setAnchorPoint(0, 0.5);
         card.addChild(fill);
-        fill.setPosition(-BAR_W / 2, -132, 0);
+        fill.setPosition(-BAR_W / 2, -154, 0);
         this.stamBarG = fill.addComponent(Graphics);
 
-        this.stamTime = addLabel(card, '', 13, colorOf('ink'), 0, -132);
+        this.stamTime = addLabel(card, '', 13, colorOf('ink'), 0, -154);
         this.stamTime.enableOutline = true;
         this.stamTime.outlineColor = withAlpha(Color.WHITE, 120);
         this.stamTime.outlineWidth = 2;
-        addLabel(card,
-            `砍树 -${GAME_CONFIG.chopCost}　种田 -${GAME_CONFIG.plantCost}`,
-            13, withAlpha(colorOf('ink'), 120), 0, -168);
     }
 
     refresh() {
@@ -106,12 +135,18 @@ export class SpiritCard {
             this.stamTime.string = `约 ${lh > 0 ? lh + ' 时 ' : ''}${lm} 分回满`;
         }
         const stRatio = stMax > 0 ? Math.min(1, st / stMax) : 0;
+        const full = stRatio >= 0.999;
         const sg = this.stamBarG;
         sg.clear();
         if (stRatio > 0.005) {
-            sg.fillColor = colorOf(stRatio >= 0.999 ? 'barFillFull' : 'barFill');
+            sg.fillColor = colorOf('stamBarFill', full ? 255 : 235);
             sg.roundRect(0, -BAR_H_BIG / 2, BAR_W * stRatio, BAR_H_BIG, BAR_H_BIG / 2);
             sg.fill();
+            // 上半部一道淡高光，让填充看起来是通透的果冻感而不是实心色块
+            sg.fillColor = withAlpha(Color.WHITE, 70);
+            sg.roundRect(0, 0, BAR_W * stRatio, BAR_H_BIG * 0.42, BAR_H_BIG * 0.21);
+            sg.fill();
         }
+        if (this.stamGlow && this.stamGlow.isValid) this.stamGlow.active = full;
     }
 }

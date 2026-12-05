@@ -234,7 +234,7 @@ function addSeedItem(
     parent.addChild(item);
     item.setPosition(x, y, 0);
 
-    // 用成熟期的作物图（灵麦），缩到格子内
+    // 用成熟期的作物图（当前都是灵谷），缩到格子内
     host.loadPlantFrame(seed.crop, (frame) => {
         if (!frame || !item.isValid) return;
         const sp = item.getComponent(Sprite) || item.addComponent(Sprite);

@@ -1,10 +1,12 @@
 import { sys } from 'cc';
-import { GAME_CONFIG } from '../constants/game-config';
+import { GAME_CONFIG, debugOn } from '../constants/game-config';
 import { REALMS, DEFAULT_REALM_INDEX, realmAt, isBigBreak } from '../constants/realms';
+import { SEEDS } from '../constants/seeds';
+import { cropRipeSec } from '../constants/crops';
 
 const SAVE_KEY = 'yijianrudao_player_v1';
 /** 存档结构版本：改动默认背包/田地数据时 +1，读档时做一次性迁移 */
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 5;
 
 interface SaveData {
     /** 存档结构版本 */
@@ -25,12 +27,18 @@ interface SaveData {
     woodTimes?: number;
     plantTimes?: number;
     meditateExp?: number;
+    /** 活跃任务进度所属日期（跨天刷新） */
+    taskDay?: string;
+    /** 今日已领取过的活跃任务 */
+    taskDone?: Record<string, boolean>;
     /** 灵域·百草园田地状态，末尾始终有一块 locked */
     fields?: string[];
     /** 种子背包：id → 数量 */
     seeds?: Record<string, number>;
     /** 百草园作物：田格下标 → { 种子, 种下时间 } */
     crops?: Record<string, { seed: string; plantedAt: number }>;
+    /** 离线自动收获开关 */
+    offlineAutoHarvest?: boolean;
 }
 
 /** 一次突破的前后对比数据，给结算面板用 */
@@ -61,7 +69,7 @@ class PlayerState {
     realmIndex = DEFAULT_REALM_INDEX;
 
     stone = 66;
-    wood = 128;
+    wood = 150;
     grain = 96;
     /** 妖丹（突破材料，暂未产出） */
     demonCore = 0;
@@ -79,16 +87,35 @@ class PlayerState {
     /** 灵域·百草园田地：默认 3 块已解锁，末尾始终跟 1 块未解锁 */
     fields: string[] = ['normal', 'normal', 'normal', 'locked'];
 
-    /** 种子背包（id → 数量）；美术未到，用 Seeds.ts 的纯色占位 */
-    seeds: Record<string, number> = { lingmai: 3 };
+    /** 种子背包（id → 数量）；每种作物一颗种子，开局各给几颗 */
+    seeds: Record<string, number> = {
+        linggu: 3,
+        lushui_bohe: 3,
+        lingyu_luobo: 3,
+        chixia_cao: 3,
+        shiwen_tudou: 3,
+        yuehua_dao: 3,
+        huozao: 3,
+    };
 
     /** 百草园作物：田格下标 → { seed, plantedAt }，阶段按时间现算 */
     crops: Record<string, { seed: string; plantedAt: number }> = {};
 
-    /** 任务进度（玩法接上后改成真实计数；现在给一组演示值） */
-    woodTimes = 12;
-    plantTimes = 2;
-    meditateExp = 340;
+    /** 离线自动收获：开启后，下次进游戏时把离线期间已经成熟的作物直接收进仓库 */
+    offlineAutoHarvest = false;
+
+    /** 本次冷启动结算掉的离线收获，等灵域页展示后清空 */
+    private pendingOfflineHarvest: { count: number; grain: number } | null = null;
+
+    /** 任务进度（每日刷新，跨天清零） */
+    woodTimes = 0;
+    plantTimes = 0;
+    meditateExp = 0;
+
+    /** 活跃任务进度所属日期（YYYY-M-D）；跨天时进度和完成标记一起清零 */
+    taskDay = '';
+    /** 今日已完成的活跃任务（领取后置 true，当天不再可领） */
+    taskDone: Record<string, boolean> = {};
 
     /** 灵力（内部保留小数，显示时取整） */
     stamina = 0;
@@ -98,6 +125,8 @@ class PlayerState {
         this.stamina = this.staminaMax;
         this.load();
         this.syncStamina();
+        this.ensureDailyTasks();
+        this.settleOfflineHarvest();
     }
 
     // ---------------------------------------------------------------- 境界
@@ -153,10 +182,15 @@ class PlayerState {
         return Math.ceil(Math.max(0, this.staminaMax - this.stamina) / perSec);
     }
 
+    /** 免消耗：只有 devMode + devNoCost 同时打开才跳过校验与扣减 */
+    private get noCost(): boolean {
+        return debugOn(GAME_CONFIG.devNoCost);
+    }
+
     /** 消耗灵力；不够则返回 false */
     spendStamina(cost: number): boolean {
         this.syncStamina();
-        if (GAME_CONFIG.devNoCost) return true;
+        if (this.noCost) return true;
         if (this.stamina < cost) return false;
         this.stamina -= cost;
         this.save();
@@ -224,6 +258,8 @@ class PlayerState {
 
         this.exp += exp;
         this.stone += stone;
+        // 任务「打坐」计数 = 真正收到的挂机修为
+        this.meditateExp += exp;
         this.expCarry = room > 0 ? rawE - exp : 0;
         this.stoneCarry = rawS - stone;
         this.idleStart = Date.now();
@@ -240,6 +276,24 @@ class PlayerState {
 
     hasSignedToday(): boolean {
         return this.lastSignDay === this.todayKey();
+    }
+
+    /** 活跃任务每日刷新：跨天就把三项进度清零、完成标记清空 */
+    private ensureDailyTasks() {
+        const key = this.todayKey();
+        if (this.taskDay === key) return;
+        this.taskDay = key;
+        this.woodTimes = 0;
+        this.plantTimes = 0;
+        this.meditateExp = 0;
+        this.taskDone = {};
+        this.save();
+    }
+
+    /** 今日这项任务是否已经领过（按钮显示「已完成」并置灰） */
+    isTaskDone(kind: 'wood' | 'plant' | 'meditate'): boolean {
+        this.ensureDailyTasks();
+        return this.taskDone[kind] === true;
     }
 
     /** 今日签到，返回实际发放的奖励；今天已签过返回 null */
@@ -260,6 +314,8 @@ class PlayerState {
     }
 
     canClaim(kind: 'wood' | 'plant' | 'meditate'): boolean {
+        this.ensureDailyTasks();
+        if (this.taskDone[kind]) return false;
         if (kind === 'wood') return this.woodTimes >= GAME_CONFIG.woodNeed;
         if (kind === 'plant') return this.plantTimes >= GAME_CONFIG.plantNeed;
         return this.meditateExp >= GAME_CONFIG.meditateNeed;
@@ -267,21 +323,34 @@ class PlayerState {
 
     claim(kind: 'wood' | 'plant' | 'meditate'): boolean {
         if (!this.canClaim(kind)) return false;
-        if (kind === 'wood') this.woodTimes -= GAME_CONFIG.woodNeed;
-        else if (kind === 'plant') this.plantTimes -= GAME_CONFIG.plantNeed;
-        else this.meditateExp -= GAME_CONFIG.meditateNeed;
+        // 进度不扣减：领完后仍显示「已完成」时那一刻的数值，次日才清零
+        if (kind === 'wood') {
+            this.wood += GAME_CONFIG.taskRewardWood;
+        } else if (kind === 'plant') {
+            this.grain += GAME_CONFIG.taskRewardGrain;
+        } else {
+            this.stone += GAME_CONFIG.taskRewardStone;
+        }
+        this.taskDone[kind] = true;
         this.save();
         return true;
+    }
+
+    /** 任务完成后发的是什么（给界面文案用） */
+    taskReward(kind: 'wood' | 'plant' | 'meditate'): { name: string; amount: number } {
+        if (kind === 'wood') return { name: '灵木', amount: GAME_CONFIG.taskRewardWood };
+        if (kind === 'plant') return { name: '灵谷', amount: GAME_CONFIG.taskRewardGrain };
+        return { name: '灵石', amount: GAME_CONFIG.taskRewardStone };
     }
 
     // ---------------------------------------------------------------- 调试
 
     /**
      * 调试用：把角色固定在炼气三层、修为顶满、材料充足
-     * 只在 GAME_CONFIG.debugBreakTest 打开时生效，上线前记得关
+     * 只在 devMode 打开时生效，上线前记得关
      */
     private applyBreakTestState() {
-        if (!GAME_CONFIG.debugBreakTest) return;
+        if (!debugOn(GAME_CONFIG.debugBreakTest)) return;
 
         this.realmIndex = 2;              // 炼气三层
         this.exp = this.need;             // 修为刚好顶到上限
@@ -318,17 +387,19 @@ class PlayerState {
     /** 种下一颗种子：扣背包、记录时间、存档；种子不足返回 false */
     plantCrop(i: number, seedId: string): boolean {
         const left = this.seeds[seedId] || 0;
-        if (left <= 0 && !GAME_CONFIG.devNoCost) return false;
-        if (!GAME_CONFIG.devNoCost) this.seeds[seedId] = left - 1;
+        if (left <= 0 && !this.noCost) return false;
+        if (!this.noCost) this.seeds[seedId] = left - 1;
         this.crops[String(i)] = { seed: seedId, plantedAt: Date.now() };
+        // 任务「种植」计数跟着真实播种走
+        this.plantTimes += 1;
         this.save();
         return true;
     }
 
     /** 消耗木材（开发模式不扣），成功返回 true */
     consumeWood(cost: number): boolean {
-        if (this.wood < cost && !GAME_CONFIG.devNoCost) return false;
-        if (!GAME_CONFIG.devNoCost) this.wood -= cost;
+        if (this.wood < cost && !this.noCost) return false;
+        if (!this.noCost) this.wood -= cost;
         this.save();
         return true;
     }
@@ -340,6 +411,51 @@ class PlayerState {
         delete this.crops[String(i)];
         this.save();
         return c.seed;
+    }
+
+    /** 一株作物从种下到成熟要几秒（与 crop-view 的阶段判定同源） */
+    private ripeAfterSec(seedId: string): number {
+        return cropRipeSec(seedId);
+    }
+
+    setOfflineAutoHarvest(on: boolean) {
+        this.offlineAutoHarvest = on;
+        this.save();
+    }
+
+    /** 离线自动收获是否已解锁（筑基期起开放） */
+    get autoHarvestUnlocked(): boolean {
+        return this.realmIndex >= GAME_CONFIG.autoHarvestUnlockRealmIndex;
+    }
+
+    /**
+     * 冷启动结算：开关打开时，把离线期间已经成熟的作物直接收进仓库。
+     * 只处理「进游戏这一刻已经熟透」的，在线时仍要手动收。
+     */
+    private settleOfflineHarvest() {
+        if (!this.offlineAutoHarvest || !this.autoHarvestUnlocked) return;
+
+        const now = Date.now();
+        let count = 0;
+        for (const key of Object.keys(this.crops)) {
+            const c = this.crops[key];
+            if (!c || now - c.plantedAt < this.ripeAfterSec(c.seed) * 1000) continue;
+            delete this.crops[key];
+            count += 1;
+        }
+        if (count === 0) return;
+
+        const grain = count * GAME_CONFIG.cropHarvestGrain;
+        this.grain += grain;
+        this.pendingOfflineHarvest = { count, grain };
+        this.save();
+    }
+
+    /** 取走离线收获的提示数据（取一次就清空，避免每次进灵域都弹） */
+    takeOfflineHarvest(): { count: number; grain: number } | null {
+        const r = this.pendingOfflineHarvest;
+        this.pendingOfflineHarvest = null;
+        return r;
     }
 
     // ---------------------------------------------------------------- 突破
@@ -356,7 +472,7 @@ class PlayerState {
         const wood = big ? GAME_CONFIG.breakWoodBig : GAME_CONFIG.breakWoodSmall;
         const stone = big ? GAME_CONFIG.breakStoneBig : GAME_CONFIG.breakStoneSmall;
         const core = big ? GAME_CONFIG.breakCoreBig : GAME_CONFIG.breakCoreSmall;
-        if (!GAME_CONFIG.devNoCost && (this.wood < wood || this.stone < stone || this.demonCore < core)) {
+        if (!this.noCost && (this.wood < wood || this.stone < stone || this.demonCore < core)) {
             return null;
         }
 
@@ -366,7 +482,7 @@ class PlayerState {
         const idleFrom = this.idleExpRate();
         const reward = this.breakReward();
 
-        if (!GAME_CONFIG.devNoCost) {
+        if (!this.noCost) {
             this.wood -= wood;
             this.stone -= stone;
             this.demonCore -= core;
@@ -398,7 +514,7 @@ class PlayerState {
         };
 
         // 调试模式：结算数据已经拿到，立刻退回「三层可突破」，方便反复测试
-        if (GAME_CONFIG.debugBreakTest) {
+        if (debugOn(GAME_CONFIG.debugBreakTest)) {
             this.applyBreakTestState();
             this.save();
         }
@@ -426,9 +542,12 @@ class PlayerState {
             woodTimes: this.woodTimes,
             plantTimes: this.plantTimes,
             meditateExp: this.meditateExp,
+            taskDay: this.taskDay,
+            taskDone: { ...this.taskDone },
             fields: this.fields.slice(),
             seeds: { ...this.seeds },
             crops: { ...this.crops },
+            offlineAutoHarvest: this.offlineAutoHarvest,
         };
         try {
             sys.localStorage.setItem(SAVE_KEY, JSON.stringify(data));
@@ -448,6 +567,7 @@ class PlayerState {
             if (typeof d.wood === 'number') this.wood = d.wood;
             if (typeof d.grain === 'number') this.grain = d.grain;
             if (typeof d.demonCore === 'number') this.demonCore = d.demonCore;
+            if (typeof d.offlineAutoHarvest === 'boolean') this.offlineAutoHarvest = d.offlineAutoHarvest;
             if (typeof d.idleStart === 'number') this.idleStart = d.idleStart;
 
             if (typeof d.realmIndex === 'number') {
@@ -465,6 +585,14 @@ class PlayerState {
             if (typeof d.woodTimes === 'number') this.woodTimes = d.woodTimes;
             if (typeof d.plantTimes === 'number') this.plantTimes = d.plantTimes;
             if (typeof d.meditateExp === 'number') this.meditateExp = d.meditateExp;
+            if (typeof d.taskDay === 'string') this.taskDay = d.taskDay;
+            if (d.taskDone && typeof d.taskDone === 'object') {
+                const next: Record<string, boolean> = {};
+                for (const k of Object.keys(d.taskDone)) {
+                    if (d.taskDone[k] === true) next[k] = true;
+                }
+                this.taskDone = next;
+            }
             if (Array.isArray(d.fields)) {
                 const valid = d.fields.filter((f) => f === 'normal' || f === 'locked' || f === 'fertile');
                 if (valid.length > 0) this.fields = valid;
@@ -477,9 +605,9 @@ class PlayerState {
                 }
                 this.seeds = next;
             }
-            // 旧存档的种子目录/数量（v1 占位目录、v2 已被种空）统一补成默认 3 颗灵麦
+            // 旧存档的种子目录/数量（v1 占位目录、v2 已被种空）统一补成默认 3 颗灵谷
             const ver = typeof d.ver === 'number' ? d.ver : 1;
-            if (ver < 3) this.seeds = { lingmai: 3 };
+            if (ver < 3) this.seeds = { linggu: 3 };
             if (d.crops && typeof d.crops === 'object') {
                 const next: Record<string, { seed: string; plantedAt: number }> = {};
                 for (const k of Object.keys(d.crops)) {
@@ -489,6 +617,21 @@ class PlayerState {
                     }
                 }
                 this.crops = next;
+            }
+            // v4：灵麦种子并入灵谷种子（背包只保留灵谷这一种）
+            if (ver < 4) {
+                const lm = this.seeds['lingmai'];
+                if (lm && lm > 0) this.seeds['linggu'] = (this.seeds['linggu'] || 0) + lm;
+                delete this.seeds['lingmai'];
+                for (const k of Object.keys(this.crops)) {
+                    if (this.crops[k].seed === 'lingmai') this.crops[k].seed = 'linggu';
+                }
+            }
+            // v5：新加了 6 种作物，老存档里没有这些 id 的补 3 颗，免得背包里看不到
+            if (ver < 5) {
+                for (const s of SEEDS) {
+                    if (this.seeds[s.id] === undefined) this.seeds[s.id] = 3;
+                }
             }
         } catch (e) {
             // 数据损坏时用默认值

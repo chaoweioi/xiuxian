@@ -41,7 +41,7 @@ export function loadSoilFrame(host: PlantAssetHost, cb: (frame: SpriteFrame | nu
     });
 }
 
-/** 作物图（嫩芽 / 灵麦…），带缓存 */
+/** 作物图（嫩芽 / 灵谷…），带缓存 */
 export function loadPlantFrame(host: PlantAssetHost, art: string, cb: (frame: SpriteFrame | null) => void) {
     const cached = host.plantFrames[art];
     if (cached) {
