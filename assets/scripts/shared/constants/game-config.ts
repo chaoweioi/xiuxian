@@ -82,6 +82,10 @@ export const GAME_CONFIG = {
 
     /** 砍树消耗灵力 */
     chopCost: 5,
+    /** 青木林：点「开始砍伐」消耗灵力 */
+    forestStartStamina: 1,
+    /** 青木林：达到这个境界（REALMS 下标）才允许多处同时砍伐。10 = 筑基初期 */
+    forestMultiChopRealmIndex: 10,
     /** 种田消耗灵力 */
     plantCost: 10,
     /** 灵域·百草园：嫩芽阶段时长（秒） */
@@ -99,8 +103,8 @@ export const GAME_CONFIG = {
     /** 之后每多解锁一块，消耗按这个倍率上涨（500 → 800 → 1280 …） */
     unlockFieldWoodGrowth: 1.6,
 
-    /** 离线自动收获：达到这个境界（REALMS 下标）才显示开关、才生效。9 = 筑基初期 */
-    autoHarvestUnlockRealmIndex: 9,
+    /** 离线自动收获：达到这个境界（REALMS 下标）才显示开关、才生效。10 = 筑基初期 */
+    autoHarvestUnlockRealmIndex: 10,
 };
 
 /** 字号统一缩放 */

@@ -1,4 +1,4 @@
-import { _decorator, Component, Node, UITransform, Layers } from 'cc';
+﻿import { _decorator, Component, Node, UITransform, Layers } from 'cc';
 import { LoadingScreen } from './loading-screen';
 import { XianfuPanel } from '../../xianfu/components/xianfu-panel';
 import { BottomBar } from './bottom-bar';
@@ -21,8 +21,8 @@ const PAGE_OF_BAR: Record<string, string> = {
 
 /** 任务“前往” → 页面 / 底部栏项 */
 const TASK_OF_KIND: Record<string, { page: string; bar: string; tab?: string }> = {
-    // 伐木去听风林、种植去百草园，都是灵域下的 Tab
-    wood: { page: 'lingyu', bar: 'lingyu', tab: '听风林' },
+    // 伐木去青木林、种植去百草园，都是灵域下的 Tab
+    wood: { page: 'lingyu', bar: 'lingyu', tab: '青木林' },
     plant: { page: 'lingyu', bar: 'lingyu', tab: '百草园' },
     meditate: { page: 'xianfu', bar: 'xianfu' },
 };

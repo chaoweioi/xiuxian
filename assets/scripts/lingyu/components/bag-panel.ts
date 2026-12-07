@@ -2,7 +2,7 @@
  * 灵域页：玩家背包弹窗
  *
  * 布局与种子背包一致（5 列 × 3 行格子 + 垂直滚动 + 物品名），
- * 顶部多一栏分类标签（全部 / 种子 / 材料），样式跟灵域的百草园/听风林一致。
+ * 顶部多一栏分类标签（全部 / 种子 / 材料），样式跟灵域的百草园/青木林一致。
  * 只做展示，不做使用/丢弃。
  */
 import {
@@ -50,10 +50,7 @@ interface BagEntry {
 }
 
 function materialCount(id: string): number {
-    if (id === 'wood') return player.wood;
-    if (id === 'linggu') return player.grain;
-    if (id === 'stone') return player.stone;
-    return player.demonCore;
+    return player.itemCount(id);
 }
 
 /** 当前拥有的物品（数量为 0 的不列），按分类过滤 */
@@ -80,7 +77,7 @@ function entriesOf(category: BagCategory): BagEntry[] {
     return all.filter((e) => e.category === category);
 }
 
-export function showBagPanel(host: BagHost) {
+export function showBagPanel(host: BagHost, initialCategory?: BagCategory): { refresh: () => void } {
     const vis = view.getVisibleSize();
     const gridW = COLS * TILE + (COLS - 1) * GAP_X;
     const viewW = gridW + V_PAD * 2;
@@ -184,7 +181,9 @@ export function showBagPanel(host: BagHost) {
     sv.horizontal = false;
     sv.bounceDuration = 0.2;
 
-    let tabIndex = 0;
+    // 从哪个场景打开就落在对应分类（青木林 → 灵木，百草园 → 灵药），缺省第 0 个
+    let tabIndex = initialCategory ? BAG_CATEGORIES.indexOf(initialCategory) : 0;
+    if (tabIndex < 0) tabIndex = 0;
 
     const applyTab = () => {
         for (let i = 0; i < tabLabels.length; i++) {
@@ -195,9 +194,16 @@ export function showBagPanel(host: BagHost) {
         }
     };
 
+    /** 当前这一页已渲染的物品 id，用来判断要不要整页重建 */
+    let renderedIds: string[] = [];
+    /** 每格右下角的数量文字，数量变了只改文字 */
+    const countLabels: Record<string, Label> = {};
+
     /** 按当前标签重排格子 */
     const render = () => {
         for (const c of content.children.slice()) c.destroy();
+        for (const k of Object.keys(countLabels)) delete countLabels[k];
+        renderedIds = [];
 
         const list = entriesOf(BAG_CATEGORIES[tabIndex]);
         const rows = Math.max(ROWS, Math.ceil(list.length / COLS));
@@ -216,7 +222,7 @@ export function showBagPanel(host: BagHost) {
             const c = i % COLS;
             const x = -gridW / 2 + TILE / 2 + c * PITCH_X;
             const y = -r * PITCH_Y - TILE / 2;
-            addItem(host, content, list[i], x, y);
+            countLabels[list[i].id] = addItem(host, content, list[i], x, y);
             host.addLabel(content, list[i].name, 12, withAlpha(colorOf('ink'), 200), x, y - TILE / 2 - 13);
         }
 
@@ -224,7 +230,24 @@ export function showBagPanel(host: BagHost) {
             host.addLabel(content, '暂无物品', 15, withAlpha(colorOf('ink'), 130), 0, -PITCH_Y);
         }
 
+        renderedIds = list.map((e) => e.id);
         sv.scrollToTop(0);
+    };
+
+    /** 背包开着时数据还在变（比如砍伐持续入账）：只更新数量，物品增删才重建 */
+    const refresh = () => {
+        if (!root.isValid) return;
+        const list = entriesOf(BAG_CATEGORIES[tabIndex]);
+        const same = list.length === renderedIds.length
+            && list.every((e, i) => e.id === renderedIds[i]);
+        if (!same) {
+            render();
+            return;
+        }
+        for (const e of list) {
+            const lb = countLabels[e.id];
+            if (lb && lb.isValid) lb.string = `x${e.count}`;
+        }
     };
 
     function selectTab(i: number) {
@@ -257,6 +280,8 @@ export function showBagPanel(host: BagHost) {
     close.on(Node.EventType.TOUCH_END, () => {
         if (root.isValid) root.destroy();
     });
+
+    return { refresh };
 }
 
 /** 格子底 */
@@ -277,8 +302,8 @@ function addSlot(parent: Node, x: number, y: number, size: number) {
     g.stroke();
 }
 
-/** 一件物品：作物图 / 资源图标 / 纯色占位圆，右下角数量 */
-function addItem(host: BagHost, parent: Node, e: BagEntry, x: number, y: number) {
+/** 一件物品：作物图 / 资源图标 / 纯色占位圆，右下角数量（返回数量文字） */
+function addItem(host: BagHost, parent: Node, e: BagEntry, x: number, y: number): Label {
     const item = new Node('item_' + e.id);
     item.layer = Layers.Enum.UI_2D;
     item.addComponent(UITransform).setContentSize(TILE, TILE);
@@ -332,4 +357,6 @@ function addItem(host: BagHost, parent: Node, e: BagEntry, x: number, y: number)
     cnt.enableOutline = true;
     cnt.outlineColor = withAlpha(colorOf('ink'), 170);
     cnt.outlineWidth = 2;
+
+    return cnt;
 }

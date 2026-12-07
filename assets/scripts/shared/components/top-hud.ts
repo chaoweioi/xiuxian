@@ -46,6 +46,10 @@ export class TopHud extends Component {
     private tipNode: Node | null = null;
     /** 首帧只对齐数值、不播放跳动，避免刚进游戏三个数字一起弹 */
     private resPrimed = false;
+    /** 上一次刷到的资源值：每帧比对，任何来源改动都能立刻反映了 */
+    private lastStone = -1;
+    private lastWood = -1;
+    private lastGrain = -1;
 
     onLoad() {
         this.build();
@@ -70,6 +74,11 @@ export class TopHud extends Component {
         if (this.hud) this.hud.active = v;
     }
 
+    /** 资源刚变动时立刻刷一次，不用等 0.25 秒的定时刷新 */
+    refreshNow() {
+        this.refresh();
+    }
+
     update(dt: number) {
         // 头像序列帧
         const fps = GAME_CONFIG.avatarFps;
@@ -83,7 +92,13 @@ export class TopHud extends Component {
             }
         }
 
-        // 数值刷新
+        // 资源一变就立刻刷（不依赖 0.25 秒的定时器，避免漏刷）
+        const p = player;
+        if (p.stone !== this.lastStone || p.wood !== this.lastWood || p.grain !== this.lastGrain) {
+            this.refresh();
+        }
+
+        // 定时的其余数值（修为进度条等）
         this.hudTimer += dt;
         if (this.hudTimer >= 0.25) {
             this.hudTimer = 0;
@@ -465,6 +480,9 @@ export class TopHud extends Component {
         this.applyResValue(this.stoneValue, p.stone);
         this.applyResValue(this.woodValue, p.wood);
         this.applyResValue(this.grainValue, p.grain);
+        this.lastStone = p.stone;
+        this.lastWood = p.wood;
+        this.lastGrain = p.grain;
         this.resPrimed = true;
 
         const full = ratio >= 0.9;
