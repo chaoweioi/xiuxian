@@ -1,10 +1,10 @@
-﻿import {
+import {
     _decorator, Component, Node, UITransform, Label, Graphics, Layers,
     view, Color, EventTouch, Mask, UIOpacity, tween, ScrollView, Sprite, SpriteFrame, Vec3,
 } from 'cc';
 import { colorOf, withAlpha } from '../../shared/constants/game-colors';
 import { fs } from '../../shared/constants/game-config';
-import { TABS, VIEW_INSET, TAB_H, STAM_H } from '../constants/lingyu-layout';
+import { TABS, VIEW_INSET, TAB_H, STAM_H, STAM_GAP, BAG_BTN_W } from '../constants/lingyu-layout';
 import { DialogButton, AddLabelFn } from '../types/lingyu-types';
 import { buildTabs as buildTabBar, applyTabState, buildPlaceholder } from './tab-bar';
 import { FieldGrid, HarvestFly } from './field-grid';
@@ -12,19 +12,21 @@ import { ForestList } from './forest-list';
 import { TopHud } from '../../shared/components/top-hud';
 import { StaminaBar } from './stamina-bar';
 import { showBagPanel } from './bag-panel';
+import { attachOverlay } from './overlay';
 import { BagCategory } from '../../shared/constants/items';
 import { player } from '../../shared/services/player-state';
 
 const { ccclass } = _decorator;
 
-/** 灵力条上方的按钮行：左背包 / 中离线开关 / 右一键收获 */
-const BAG_BTN_W = 130;
+/** 灵力条上方的按钮行：中离线开关 / 右一键收获（背包与灵力条同一行，见 BAG_BTN_W） */
 const HARVEST_ALL_W = 190;
 const AUTO_HARVEST_W = 200;
 const HARVEST_BTN_H = 56;
 const HARVEST_BTN_GAP = 14;
 /** 按钮中心相对灵力条中心的纵向偏移 */
 const HARVEST_BTN_OFFSET_Y = 40;
+/** 灵力条中心 x：左侧让出 背包 + 间距 */
+const STAM_X = (BAG_BTN_W + STAM_GAP) / 2;
 
 /** 每个 Tab 打开背包时默认落在哪个分类 */
 const BAG_CATEGORY_OF_TAB: Record<string, BagCategory> = {
@@ -154,7 +156,7 @@ export class LingyuPanel extends Component {
         return BAG_CATEGORY_OF_TAB[TABS[this.tabIndex]] || '灵药';
     }
 
-    /** 按钮行最左侧：打开背包 */
+    /** 灵力条同一行最左侧：打开背包（和灵力条等高居中对齐） */
     private buildBagButton() {
         const bw = BAG_BTN_W;
         const bh = HARVEST_BTN_H;
@@ -162,8 +164,7 @@ export class LingyuPanel extends Component {
         btn.layer = Layers.Enum.UI_2D;
         btn.addComponent(UITransform).setContentSize(bw, bh);
         this.node.addChild(btn);
-        btn.setPosition(-this.viewW / 2 + bw / 2,
-            this.stamY + STAM_H / 2 + HARVEST_BTN_OFFSET_Y, 0);
+        btn.setPosition(-this.viewW / 2 + bw / 2, this.stamY, 0);
 
         // 常驻入口用白底描边，不跟金 / 灰的行动按钮抢注意力
         const g = btn.addComponent(Graphics);
@@ -279,8 +280,7 @@ export class LingyuPanel extends Component {
     /** 收获的作物飞向左下角背包：单株和一键共用，每株用自己那张图 */
     private flyGrain(items: HarvestFly[], amount: number, prefix = '一键收获', unit = '灵谷') {
         // 落点就是背包按钮的位置（同属页面节点，坐标可直接用）
-        let target = new Vec3(-this.viewW / 2 + BAG_BTN_W / 2,
-            this.stamY + STAM_H / 2 + HARVEST_BTN_OFFSET_Y, 0);
+        let target = new Vec3(-this.viewW / 2 + BAG_BTN_W / 2, this.stamY, 0);
         if (this.bagBtn && this.bagBtn.isValid) target = this.bagBtn.position.clone();
 
         items.forEach((item, i) => {
@@ -334,7 +334,9 @@ export class LingyuPanel extends Component {
     }
 
     private buildStaminaBar() {
-        this.stamina = new StaminaBar({ page: this.node, stamY: this.stamY, addLabel: this.addLabelFn });
+        this.stamina = new StaminaBar({
+            page: this.node, stamY: this.stamY, stamX: STAM_X, addLabel: this.addLabelFn,
+        });
         this.stamina.build();
     }
 
@@ -459,7 +461,7 @@ export class LingyuPanel extends Component {
         const root = new Node('Dialog');
         root.layer = Layers.Enum.UI_2D;
         root.addComponent(UITransform).setContentSize(vis.width, vis.height);
-        this.node.addChild(root);
+        attachOverlay(this.node, root);
 
         const mask = new Node('mask');
         mask.layer = Layers.Enum.UI_2D;
@@ -524,7 +526,7 @@ export class LingyuPanel extends Component {
         const n = new Node('toast');
         n.layer = Layers.Enum.UI_2D;
         n.addComponent(UITransform).setContentSize(420, 64);
-        this.node.addChild(n);
+        attachOverlay(this.node, n);
         n.setPosition(0, vis.height * 0.12, 0);
         const g = n.addComponent(Graphics);
         g.fillColor = withAlpha(Color.WHITE, 245);

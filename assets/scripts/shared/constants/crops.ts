@@ -23,7 +23,7 @@ export interface CropConfig {
     /** 配置版本号，改数值时 +1 */
     configVersion: number;
 
-    /** 物品分类（背包 Tab）：灵药 / 灵木 / 水产 / 灵食 / 灵矿 / 灵兽 */
+    /** 物品分类（背包 Tab）：灵药 / 青木 / 水产 / 灵食 / 灵矿 / 灵兽 */
     itemCategory: BagCategory;
     /** 产自哪个建筑 */
     module: string;

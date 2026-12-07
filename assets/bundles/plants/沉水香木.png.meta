@@ -2,7 +2,7 @@
   "ver": "1.0.27",
   "importer": "image",
   "imported": true,
-  "uuid": "b1390b58-4f6c-4414-b5c3-9d00acbdea4f",
+  "uuid": "2df79e51-ed93-429d-947b-3630f2f3eee8",
   "files": [
     ".json",
     ".png"
@@ -10,14 +10,14 @@
   "subMetas": {
     "6c48a": {
       "importer": "texture",
-      "uuid": "b1390b58-4f6c-4414-b5c3-9d00acbdea4f@6c48a",
-      "displayName": "灵木",
+      "uuid": "2df79e51-ed93-429d-947b-3630f2f3eee8@6c48a",
+      "displayName": "沉水香木",
       "id": "6c48a",
       "name": "texture",
       "userData": {
         "wrapModeS": "clamp-to-edge",
         "wrapModeT": "clamp-to-edge",
-        "imageUuidOrDatabaseUri": "b1390b58-4f6c-4414-b5c3-9d00acbdea4f",
+        "imageUuidOrDatabaseUri": "2df79e51-ed93-429d-947b-3630f2f3eee8",
         "isUuid": true,
         "visible": false,
         "minfilter": "linear",
@@ -34,19 +34,19 @@
     },
     "f9941": {
       "importer": "sprite-frame",
-      "uuid": "b1390b58-4f6c-4414-b5c3-9d00acbdea4f@f9941",
-      "displayName": "灵木",
+      "uuid": "2df79e51-ed93-429d-947b-3630f2f3eee8@f9941",
+      "displayName": "沉水香木",
       "id": "f9941",
       "name": "spriteFrame",
       "userData": {
         "trimThreshold": 1,
         "rotated": false,
         "offsetX": -0.5,
-        "offsetY": 0.5,
-        "trimX": 28,
+        "offsetY": 0,
+        "trimX": 55,
         "trimY": 23,
-        "width": 455,
-        "height": 465,
+        "width": 401,
+        "height": 466,
         "rawWidth": 512,
         "rawHeight": 512,
         "borderTop": 0,
@@ -60,17 +60,17 @@
         "meshType": 0,
         "vertices": {
           "rawPosition": [
-            -227.5,
-            -232.5,
+            -200.5,
+            -233,
             0,
-            227.5,
-            -232.5,
+            200.5,
+            -233,
             0,
-            -227.5,
-            232.5,
+            -200.5,
+            233,
             0,
-            227.5,
-            232.5,
+            200.5,
+            233,
             0
           ],
           "indexes": [
@@ -82,38 +82,38 @@
             3
           ],
           "uv": [
-            28,
+            55,
             489,
-            483,
+            456,
             489,
-            28,
-            24,
-            483,
-            24
+            55,
+            23,
+            456,
+            23
           ],
           "nuv": [
-            0.0546875,
-            0.046875,
-            0.943359375,
-            0.046875,
-            0.0546875,
+            0.107421875,
+            0.044921875,
+            0.890625,
+            0.044921875,
+            0.107421875,
             0.955078125,
-            0.943359375,
+            0.890625,
             0.955078125
           ],
           "minPos": [
-            -227.5,
-            -232.5,
+            -200.5,
+            -233,
             0
           ],
           "maxPos": [
-            227.5,
-            232.5,
+            200.5,
+            233,
             0
           ]
         },
         "isUuid": true,
-        "imageUuidOrDatabaseUri": "b1390b58-4f6c-4414-b5c3-9d00acbdea4f@6c48a",
+        "imageUuidOrDatabaseUri": "2df79e51-ed93-429d-947b-3630f2f3eee8@6c48a",
         "atlasUuid": "",
         "trimType": "auto"
       },
@@ -129,6 +129,6 @@
     "type": "sprite-frame",
     "fixAlphaTransparencyArtifacts": false,
     "hasAlpha": true,
-    "redirect": "b1390b58-4f6c-4414-b5c3-9d00acbdea4f@6c48a"
+    "redirect": "2df79e51-ed93-429d-947b-3630f2f3eee8@6c48a"
   }
 }

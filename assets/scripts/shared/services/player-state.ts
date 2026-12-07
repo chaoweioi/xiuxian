@@ -7,7 +7,7 @@ import { FOREST_AREAS, ForestAreaDef } from '../constants/forest-areas';
 
 const SAVE_KEY = 'yijianrudao_player_v1';
 /** 存档结构版本：改动默认背包/田地数据时 +1，读档时做一次性迁移 */
-const SAVE_VERSION = 8;
+const SAVE_VERSION = 10;
 
 interface SaveData {
     /** 存档结构版本 */
@@ -115,7 +115,7 @@ class PlayerState {
     /** 青木林伐木状态：区域 id → { since（本轮起点，null = 停工）, round（本轮已砍到的数量） } */
     forests: Record<string, { since: number | null; round: number }> = {};
 
-    /** 通用材料背包：物品 id → 数量（灵木/灵石等货币不放这里，见 itemCount） */
+    /** 通用材料背包：物品 id → 数量（青木/灵石等货币不放这里，见 itemCount） */
     items: Record<string, number> = {};
 
     /** 任务进度（每日刷新，跨天清零） */
@@ -138,7 +138,7 @@ class PlayerState {
         this.syncStamina();
         this.ensureDailyTasks();
         this.settleOfflineHarvest();
-        // 青木林：把离线期间产出的灵木补进账
+        // 青木林：把离线期间产出的青木补进账
         this.settleForests();
     }
 
@@ -314,7 +314,7 @@ class PlayerState {
         if (this.hasSignedToday()) return null;
         this.lastSignDay = this.todayKey();
 
-        // 修为满了就不发修为，只发灵石和灵木
+        // 修为满了就不发修为，只发灵石和青木
         const exp = Math.min(GAME_CONFIG.signRewardExp, this.expRoom());
         const stone = GAME_CONFIG.signRewardStone;
         const wood = GAME_CONFIG.signRewardWood;
@@ -351,7 +351,7 @@ class PlayerState {
 
     /** 任务完成后发的是什么（给界面文案用） */
     taskReward(kind: 'wood' | 'plant' | 'meditate'): { name: string; amount: number } {
-        if (kind === 'wood') return { name: '灵木', amount: GAME_CONFIG.taskRewardWood };
+        if (kind === 'wood') return { name: '青木', amount: GAME_CONFIG.taskRewardWood };
         if (kind === 'plant') return { name: '灵谷', amount: GAME_CONFIG.taskRewardGrain };
         return { name: '灵石', amount: GAME_CONFIG.taskRewardStone };
     }
@@ -565,7 +565,7 @@ class PlayerState {
         return this.forestRound(id) >= this.forestCap(id);
     }
 
-    /** 当前这一份灵木的进度 0~1，给进度条用 */
+    /** 当前这一份青木的进度 0~1，给进度条用 */
     forestItemProgress(id: string): number {
         const a = this.areaOf(id);
         const st = this.forests[id];
@@ -821,6 +821,24 @@ class PlayerState {
             if (ver < 7 && this.realmIndex >= 9) this.realmIndex += 1;
             // v8：伐木改成「产出一份即入账」，旧的三段式(accum)状态作废，全部重置
             if (ver < 8) this.forests = {};
+            // v9：青木林从 5 个林区拆成 9 棵树，区域 id 全换，旧进度对不上新树
+            if (ver < 9) this.forests = {};
+            // v10：青木林掉落物品 id 改成跟图名一致，旧 id 的数量并到新 id
+            if (ver < 10) {
+                const RENAMED: Record<string, string> = {
+                    chenshuixiang: 'chenshuixiangmu',
+                    shuangye: 'shuangyemu',
+                    ziwenzhu: 'ziwenlingzhu',
+                    liulijinye: 'liulimu',
+                };
+                for (const from of Object.keys(RENAMED)) {
+                    const to = RENAMED[from];
+                    if (this.items[from]) {
+                        this.items[to] = (this.items[to] || 0) + this.items[from];
+                        delete this.items[from];
+                    }
+                }
+            }
         } catch (e) {
             // 数据损坏时用默认值
         }

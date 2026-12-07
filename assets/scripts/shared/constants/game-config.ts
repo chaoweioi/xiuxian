@@ -38,7 +38,7 @@ export const GAME_CONFIG = {
     /** 每提升一个境界，挂机修为/时的增量 */
     idleExpPerRealm: 5,
 
-    /** 突破赏赐：灵木基础值 + 每境界增量 */
+    /** 突破赏赐：青木基础值 + 每境界增量 */
     breakRewardWoodBase: 30,
     breakRewardWoodPerRealm: 35,
     /** 突破赏赐：灵石基础值 + 每境界增量 */
@@ -51,15 +51,15 @@ export const GAME_CONFIG = {
     signRewardExp: 50,
     /** 签到奖励：灵石 */
     signRewardStone: 10,
-    /** 签到奖励：灵木 */
+    /** 签到奖励：青木 */
     signRewardWood: 5,
-    /** 小境界突破：灵木 */
+    /** 小境界突破：青木 */
     breakWoodSmall: 50,
     /** 小境界突破：灵石 */
     breakStoneSmall: 30,
     /** 小境界突破：妖丹（不需要） */
     breakCoreSmall: 0,
-    /** 大境界突破：灵木 */
+    /** 大境界突破：青木 */
     breakWoodBig: 100,
     /** 大境界突破：灵石 */
     breakStoneBig: 60,
@@ -73,7 +73,7 @@ export const GAME_CONFIG = {
     /** 打坐任务：需要修为 */
     meditateNeed: 300,
 
-    /** 活跃任务奖励：伐木 → 灵木 */
+    /** 活跃任务奖励：伐木 → 青木 */
     taskRewardWood: 20,
     /** 活跃任务奖励：种植 → 灵谷 */
     taskRewardGrain: 30,

@@ -21,7 +21,7 @@ const ROW2_GAP = 104;  // 第二行（境界 + 进度条）
 const BAR_H = 16;
 
 /**
- * 顶部信息栏：头像/道号、境界+修为进度条、灵木/灵谷/灵石
+ * 顶部信息栏：头像/道号、境界+修为进度条、青木/灵谷/灵石
  */
 @ccclass('TopHud')
 export class TopHud extends Component {
@@ -240,7 +240,7 @@ export class TopHud extends Component {
         stone.on(Node.EventType.TOUCH_END, () => this.showResTip('stone', textX + 40, stoneY));
     }
 
-    // ---------------------------------------------------------------- 灵木 / 灵谷
+    // ---------------------------------------------------------------- 青木 / 灵谷
 
     private buildResources(parent: Node, right: number, y: number) {
         const CAPSULE_CLEAR = 200;
@@ -287,9 +287,15 @@ export class TopHud extends Component {
                 icon.getComponent(UITransform)!.setContentSize(r.width * k, r.height * k);
             });
         } else {
-            resources.load(`icon/${kind === 'wood' ? '灵木' : '灵谷'}/spriteFrame`, SpriteFrame, (err, frame) => {
-                if (!err && frame) sp.spriteFrame = frame;
-                else console.warn(`[TopHud] ${kind === 'wood' ? '灵木' : '灵谷'}图标加载失败`, err);
+            // 青木的图也在 bundles/plants 里
+            sp.trim = true;
+            this.loadBundleFrame('青木', (frame) => {
+                if (!frame || !sp.isValid) return;
+                sp.spriteFrame = frame;
+                const r = frame.rect;
+                if (r.width <= 0 || r.height <= 0) return;
+                const k = Math.min(30 / r.width, 30 / r.height);
+                icon.getComponent(UITransform)!.setContentSize(r.width * k, r.height * k);
             });
         }
 
@@ -427,7 +433,7 @@ export class TopHud extends Component {
         if (!this.hud) return;
         if (this.tipNode && this.tipNode.isValid) this.tipNode.destroy();
 
-        const text = kind === 'wood' ? '灵木 · 伐木可得的材料'
+        const text = kind === 'wood' ? '青木 · 伐木可得的材料'
             : kind === 'grain' ? '灵谷 · 耕种收获的粮食'
                 : '灵石 · 修仙界的通用货币';
 

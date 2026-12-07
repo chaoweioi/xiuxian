@@ -170,7 +170,7 @@ export class XianfuPanel extends Component {
                 const parts: string[] = [];
                 if (got.exp > 0) parts.push(`+${got.exp} 修为`);
                 if (got.stone > 0) parts.push(`+${got.stone} 灵石`);
-                if (got.wood > 0) parts.push(`+${got.wood} 灵木`);
+                if (got.wood > 0) parts.push(`+${got.wood} 青木`);
                 this.popText(parts.join('　'), -650);
             }
             return;

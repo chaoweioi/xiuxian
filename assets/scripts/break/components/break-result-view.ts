@@ -12,6 +12,7 @@ import { colorOf, withAlpha } from '../../shared/constants/game-colors';
 import { realmSubIndex } from '../../shared/constants/realms';
 import { BreakResult } from '../../shared/services/player-state';
 import { addLabel } from '../utils/label-factory';
+import { loadPlantFrameByName } from '../../shared/services/bundle-frames';
 
 export class BreakResultView {
     /** 炼气徽章 / 小星星（缓存资源帧） */
@@ -282,11 +283,11 @@ export class BreakResultView {
         const l = addLabel(block, `${label}：`, 15, withAlpha(colorOf('pillText'), 225), -228, y);
         l.node.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
 
-        this.addIconAmount(block, 'icon/灵木/spriteFrame', wood, -70, y);
+        this.addIconAmount(block, 'wood', wood, -70, y);
         this.addIconAmount(block, 'icon/灵石/spriteFrame', stone, 70, y);
     }
 
-    /** 小图标 + 「x数量」（图标左、数字右，整体以 x 为中心） */
+    /** 小图标 + 「x数量」（图标左、数字右，整体以 x 为中心）；wood 走 bundles/plants 的青木图 */
     private addIconAmount(parent: Node, path: string, amount: number, x: number, y: number) {
         const icon = new Node('icon');
         icon.layer = Layers.Enum.UI_2D;
@@ -296,9 +297,16 @@ export class BreakResultView {
         const sp = icon.addComponent(Sprite);
         sp.sizeMode = Sprite.SizeMode.CUSTOM;
         sp.trim = false;
-        resources.load(path, SpriteFrame, (err, f) => {
-            if (!err && f && sp.isValid) sp.spriteFrame = f;
-        });
+        if (path === 'wood') {
+            sp.trim = true;
+            loadPlantFrameByName('青木', (frame) => {
+                if (frame && sp.isValid) sp.spriteFrame = frame;
+            });
+        } else {
+            resources.load(path, SpriteFrame, (err, f) => {
+                if (!err && f && sp.isValid) sp.spriteFrame = f;
+            });
+        }
 
         const t = addLabel(parent, `x${amount}`, 17, colorOf('ink'), x, y, true);
         t.node.getComponent(UITransform)!.setAnchorPoint(0, 0.5);

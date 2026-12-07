@@ -1,13 +1,22 @@
 /**
- * 青木林区域配置
+ * 青木林区域配置（按《设计文档/砍伐.md》第二节的九棵树逐行配置）
  *
- * 每个区域是一行：按境界解锁，砍伐持续产出基础掉落，每次产出有 critRate 概率掉稀有物。
+ * 每一行 = 一棵树：按境界解锁，砍伐持续产出基础掉落，每次产出有 critRate 概率掉稀有物。
  * 产出按墙钟时间累计，所以离线期间照常增长，上限只是「本轮最多砍这么多」。
+ *
+ * 同名的 name（区域）会出现多次，靠 treeName 区分；unlockRealmIndex 取该树所属大境界的
+ * 第一小级（炼气 0 / 筑基 10 / 金丹 14 / 元婴 18 / 化神 22 / 大乘 34）。
  */
 export interface ForestAreaDef {
     id: string;
-    /** 行标题 */
+    /** 区域名（文档写法，如「青木林-幽谷」） */
     name: string;
+    /** 所属大境界（显示用，如「筑基期」） */
+    realmName: string;
+    /** 树木名（如「铁木树」） */
+    treeName: string;
+    /** 树木图（bundles/plants/ 下的文件名，不含扩展名） */
+    treeArt: string;
     /** 解锁所需境界下标（REALMS 的下标，0 = 炼气一层） */
     unlockRealmIndex: number;
     /** 每产出 1 份所需秒数 */
@@ -18,7 +27,7 @@ export interface ForestAreaDef {
     capPerRealm: number;
     /** 基础掉落：显示名 */
     dropName: string;
-    /** 基础掉落：物品 id（'wood' 走玩家灵木，其它走 items 背包） */
+    /** 基础掉落：物品 id（'wood' 走玩家青木，其它走 items 背包） */
     dropItemId: string;
     /** 稀有掉落：显示名 */
     rareName: string;
@@ -30,34 +39,68 @@ export interface ForestAreaDef {
 
 export const FOREST_AREAS: ForestAreaDef[] = [
     {
-        id: 'outer', name: '青木林·外围', unlockRealmIndex: 0,
+        id: 'outer', name: '青木林-外围', realmName: '炼气期', treeName: '青木树',
+        treeArt: '青木林-外围-青木树', unlockRealmIndex: 0,
         secondsPerItem: 10, capBase: 30, capPerRealm: 10,
-        dropName: '灵木', dropItemId: 'wood',
-        rareName: '灵木芯', rareItemId: 'lingmuxin', critRate: 0.05,
+        // 青木就是顶栏那个货币，走 wood 字段
+        dropName: '青木', dropItemId: 'wood',
+        rareName: '青木芯', rareItemId: 'lingmuxin', critRate: 0.03,
     },
     {
-        id: 'yougu', name: '听风林·幽谷', unlockRealmIndex: 10,
+        id: 'yougu_tiemu', name: '青木林-幽谷', realmName: '筑基期', treeName: '铁木树',
+        treeArt: '筑基期区域-青木林-幽谷-铁木树', unlockRealmIndex: 10,
         secondsPerItem: 10, capBase: 30, capPerRealm: 10,
         dropName: '铁木', dropItemId: 'tiemu',
-        rareName: '风铃果', rareItemId: 'fenglingguo', critRate: 0.05,
+        rareName: '风铃果', rareItemId: 'fenglingguo', critRate: 0.02,
     },
     {
-        id: 'shenchu', name: '青木林·深处', unlockRealmIndex: 20,
+        id: 'yougu_chenshui', name: '青木林-幽谷', realmName: '金丹期', treeName: '沉水香樟',
+        treeArt: '金丹期区域-青木林-幽谷-沉水香樟', unlockRealmIndex: 14,
         secondsPerItem: 10, capBase: 30, capPerRealm: 10,
-        dropName: '紫纹灵竹', dropItemId: 'ziwenzhu',
-        rareName: '竹心露', rareItemId: 'zhuxinlu', critRate: 0.05,
+        dropName: '沉水香木', dropItemId: 'chenshuixiangmu',
+        rareName: '凝神树脂', rareItemId: 'ningshensuzhi', critRate: 0.1,
     },
     {
-        id: 'jiaotu', name: '焦土崖', unlockRealmIndex: 30,
+        id: 'yougu_shuangye', name: '青木林-幽谷', realmName: '金丹期', treeName: '霜叶红枫',
+        treeArt: '金丹期区域-青木林-幽谷-霜叶红枫', unlockRealmIndex: 14,
+        secondsPerItem: 10, capBase: 30, capPerRealm: 10,
+        dropName: '霜叶木', dropItemId: 'shuangyemu',
+        rareName: '枫灵露', rareItemId: 'fenglinglu', critRate: 0.01,
+    },
+    {
+        id: 'shenchu_ziwen', name: '青木林-深处', realmName: '元婴期', treeName: '紫纹灵竹',
+        treeArt: '元婴期区域-青木林-深处-紫纹灵竹', unlockRealmIndex: 18,
+        secondsPerItem: 10, capBase: 30, capPerRealm: 10,
+        dropName: '紫纹灵竹', dropItemId: 'ziwenlingzhu',
+        rareName: '竹心露', rareItemId: 'zhuxinlu', critRate: 0.01,
+    },
+    {
+        id: 'shenchu_heitan', name: '青木林-深处', realmName: '元婴期', treeName: '鬼面黑檀',
+        treeArt: '元婴期区域-青木林-深处-鬼面黑檀', unlockRealmIndex: 18,
+        secondsPerItem: 10, capBase: 30, capPerRealm: 10,
+        dropName: '黑檀木', dropItemId: 'heitanmu',
+        rareName: '鬼面瘤', rareItemId: 'guimianliu', critRate: 0.01,
+    },
+    {
+        id: 'jiaotu_leiji', name: '青木林-焦土崖', realmName: '化神期', treeName: '雷击鬼木',
+        treeArt: '化神期区域-青木林-焦土崖-雷击鬼木', unlockRealmIndex: 22,
         secondsPerItem: 10, capBase: 30, capPerRealm: 10,
         dropName: '雷击木', dropItemId: 'leijimu',
-        rareName: '天雷子', rareItemId: 'tianleizi', critRate: 0.05,
+        rareName: '天雷子', rareItemId: 'tianleizi', critRate: 0.01,
     },
     {
-        // 月影古林的基础掉落没给，先按同系木材「月影木」占位
-        id: 'yueying', name: '月影古林', unlockRealmIndex: 40,
+        id: 'jiaotu_liuli', name: '青木林-焦土崖', realmName: '化神期', treeName: '琉璃金枝',
+        treeArt: '化神期区域-青木林-焦土崖-琉璃金枝', unlockRealmIndex: 22,
+        secondsPerItem: 10, capBase: 30, capPerRealm: 10,
+        dropName: '琉璃木', dropItemId: 'liulimu',
+        rareName: '金枝玉露', rareItemId: 'jinzhiyulu', critRate: 0.01,
+    },
+    {
+        // 文档写「大乘/飞升期」，取大乘初期（下标 34）
+        id: 'yueying_yuehua', name: '青木林-月影古林', realmName: '大乘期', treeName: '月华古树',
+        treeArt: '大乘区域-青木林-月影古林-月华古树', unlockRealmIndex: 34,
         secondsPerItem: 10, capBase: 30, capPerRealm: 10,
         dropName: '月华木', dropItemId: 'yuehuamu',
-        rareName: '太阴神木枝', rareItemId: 'taiyinshenmu', critRate: 0.05,
+        rareName: '太阴神枝', rareItemId: 'taiyinshenmu', critRate: 0.005,
     },
 ];
