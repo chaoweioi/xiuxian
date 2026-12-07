@@ -17,6 +17,7 @@ import {
 import {
     loadSoilFrame, loadPlantFrame as loadPlantFrameFromBundle,
 } from './plant-assets';
+import { loadPlantFrameByName } from '../../shared/services/bundle-frames';
 import { showSeedPanel } from './seed-bag';
 import { refreshCrops as refreshCropViews, syncCrop as syncCropView, stageOf } from './crop-view';
 
@@ -241,7 +242,7 @@ export class FieldGrid {
             else console.warn('[LingyuPanel] 锁图标加载失败', err);
         });
 
-        // 解锁消耗：灵木图标 + 亮白数字（压在土块上也看得清，加一层暗描边）
+        // 解锁消耗：青木图标 + 亮白数字（压在土块上也看得清，加一层暗描边）
         const costRow = new Node('cost');
         costRow.layer = Layers.Enum.UI_2D;
         costRow.addComponent(UITransform).setContentSize(180, 34);
@@ -255,9 +256,10 @@ export class FieldGrid {
         woodIcon.setPosition(-26, 0, 0);
         const wis = woodIcon.addComponent(Sprite);
         wis.sizeMode = Sprite.SizeMode.CUSTOM;
-        wis.trim = false;
-        resources.load('icon/灵木/spriteFrame', SpriteFrame, (err, frame) => {
-            if (!err && frame && woodIcon.isValid) wis.spriteFrame = frame;
+        // 青木的图在 bundles/plants 里，四周透明边一并裁掉
+        wis.trim = true;
+        loadPlantFrameByName('青木', (frame) => {
+            if (frame && woodIcon.isValid) wis.spriteFrame = frame;
         });
 
         const costNum = this.addLabel(costRow, `${player.unlockFieldCost()}`, 17, Color.WHITE, 2, 0, 0, 0.5, true);

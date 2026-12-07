@@ -1,7 +1,7 @@
 /**
  * 背包物品目录（材料类）与分类口径
  *
- * 六个分类对应灵域的六块产地：百草园→灵药、青木林→灵木、碧水潭→水产、
+ * 六个分类对应灵域的六块产地：百草园→灵药、青木林→青木、碧水潭→水产、
  * 仙膳坊→灵食、灵脉矿洞→灵矿、万兽栏→灵兽。
  * 种子在 seeds.ts 里，按产地归到「灵药」。
  * icon 取 resources/icon/<icon>；留空表示还没有美术，背包里用 colorKey 的纯色圆占位。
@@ -32,18 +32,35 @@ export interface ItemDef {
 export const MATERIAL_ITEMS: ItemDef[] = [
     // 灵谷直接用百草园里的那张作物图，跟顶栏、田里保持一致
     { id: 'linggu', name: '灵谷', category: '灵药', plant: '灵谷', icon: '' },
-    { id: 'wood', name: '灵木', category: '灵木', icon: '灵木' },
-    // 青木林各林区的基础掉落
-    { id: 'tiemu', name: '铁木', category: '灵木', icon: '', colorKey: 'wood' },
-    { id: 'ziwenzhu', name: '紫纹灵竹', category: '灵木', icon: '', colorKey: 'wood' },
-    { id: 'leijimu', name: '雷击木', category: '灵木', icon: '', colorKey: 'wood' },
-    { id: 'yueyingmu', name: '月影木', category: '灵木', icon: '', colorKey: 'wood' },
+    // 青木（顶栏那个货币）的图跟其它木材一起放在 bundles/plants
+    { id: 'wood', name: '青木', category: '灵木', plant: '青木', icon: '' },
+    // 青木林各林区的基础掉落（九棵树，见 forest-areas.ts；除「青木」走青木图标外都有专属图）
+    { id: 'tiemu', name: '铁木', category: '灵木', plant: '铁木', icon: '', colorKey: 'wood' },
+    { id: 'chenshuixiangmu', name: '沉水香木', category: '灵木', plant: '沉水香木', icon: '', colorKey: 'wood' },
+    { id: 'shuangyemu', name: '霜叶木', category: '灵木', plant: '霜叶木', icon: '', colorKey: 'wood' },
+    { id: 'ziwenlingzhu', name: '紫纹灵竹', category: '灵木', plant: '紫纹灵竹', icon: '', colorKey: 'wood' },
+    { id: 'heitanmu', name: '黑檀木', category: '灵木', plant: '黑檀木', icon: '', colorKey: 'wood' },
+    { id: 'leijimu', name: '雷击木', category: '灵木', plant: '雷击木', icon: '', colorKey: 'wood' },
+    { id: 'liulimu', name: '琉璃木', category: '灵木', plant: '琉璃木', icon: '', colorKey: 'breakGold' },
+    { id: 'yuehuamu', name: '月华木', category: '灵木', plant: '月华木', icon: '', colorKey: 'wood' },
     // 稀有掉落（暴击）
-    { id: 'lingmuxin', name: '灵木芯', category: '灵木', icon: '', colorKey: 'breakGold' },
+    { id: 'lingmuxin', name: '青木芯', category: '灵木', icon: '', colorKey: 'breakGold' },
     { id: 'fenglingguo', name: '风铃果', category: '灵木', icon: '', colorKey: 'upGreen' },
+    { id: 'ningshensuzhi', name: '凝神树脂', category: '灵木', icon: '', colorKey: 'breakGold' },
+    { id: 'fenglinglu', name: '枫灵露', category: '灵木', icon: '', colorKey: 'upGreen' },
     { id: 'zhuxinlu', name: '竹心露', category: '灵木', icon: '', colorKey: 'upGreen' },
+    { id: 'guimianliu', name: '鬼面瘤', category: '灵木', icon: '', colorKey: 'demonCore' },
     { id: 'tianleizi', name: '天雷子', category: '灵木', icon: '', colorKey: 'stone' },
-    { id: 'taiyinshenmu', name: '太阴神木枝', category: '灵木', icon: '', colorKey: 'breakGold' },
+    { id: 'jinzhiyulu', name: '金枝玉露', category: '灵木', icon: '', colorKey: 'breakGold' },
+    { id: 'taiyinshenmu', name: '太阴神枝', category: '灵木', icon: '', colorKey: 'breakGold' },
     { id: 'stone', name: '灵石', category: '灵矿', icon: '灵石' },
     { id: 'demonCore', name: '妖丹', category: '灵兽', icon: '', colorKey: 'demonCore' },
 ];
+
+/** 按 id 取物品定义；伐木列表用它取掉落物的图 */
+export function itemById(id: string): ItemDef | null {
+    for (const it of MATERIAL_ITEMS) {
+        if (it.id === id) return it;
+    }
+    return null;
+}

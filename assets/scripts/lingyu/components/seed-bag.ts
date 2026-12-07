@@ -11,6 +11,7 @@ import { colorOf, withAlpha } from '../../shared/constants/game-colors';
 import { player } from '../../shared/services/player-state';
 import { SEEDS } from '../../shared/constants/seeds';
 import { AddLabelFn, LoadPlantFrameFn } from '../types/lingyu-types';
+import { attachOverlay } from './overlay';
 
 export interface SeedBagHost {
     page: Node;
@@ -46,8 +47,8 @@ export function showSeedPanel(
     const root = new Node('SeedBag');
     root.layer = Layers.Enum.UI_2D;
     root.addComponent(UITransform).setContentSize(vis.width, vis.height);
-    host.page.addChild(root);
-
+    // 挂在页面外层再置顶，否则会被底部导航栏压住
+    attachOverlay(host.page, root);
     const mask = new Node('mask');
     mask.layer = Layers.Enum.UI_2D;
     mask.addComponent(UITransform).setContentSize(vis.width, vis.height);

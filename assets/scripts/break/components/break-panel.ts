@@ -263,7 +263,7 @@ export class BreakPanel extends Component {
         this.updateCostPills(cost, s.any);
 
         const parts: string[] = [];
-        if (s.wood > 0) parts.push(`灵木 ${s.wood}`);
+        if (s.wood > 0) parts.push(`青木 ${s.wood}`);
         if (s.stone > 0) parts.push(`灵石 ${s.stone}`);
         if (s.core > 0) parts.push(`妖丹 ${s.core}`);
 
@@ -281,7 +281,7 @@ export class BreakPanel extends Component {
         if (!this.costPillRoot) return;
 
         const items: { text: string; icon: boolean }[] = [];
-        if (cost.wood > 0) items.push({ text: `${cost.wood} 灵木`, icon: true });
+        if (cost.wood > 0) items.push({ text: `${cost.wood} 青木`, icon: true });
         if (cost.stone > 0) items.push({ text: `${cost.stone} 灵石`, icon: true });
         if (cost.core > 0) items.push({ text: `${cost.core} 妖丹`, icon: false });
 

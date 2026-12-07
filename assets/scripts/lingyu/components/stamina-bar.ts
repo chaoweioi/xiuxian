@@ -9,15 +9,21 @@ import { player } from '../../shared/services/player-state';
 import { STAM_H, STAM_W, STAM_BAR_H } from '../constants/lingyu-layout';
 import { AddLabelFn } from '../types/lingyu-types';
 
+/** 「灵力」两个字的宽度（fs18） */
+const LABEL_W = 45;
+/** 进度条左端离「灵力」字的空隙 */
+const LEFT_GAP = 12;
+
 export interface StaminaBarHost {
     page: Node;
     stamY: number;
+    /** 灵力条中心的 x（右侧留给页面边距，左侧让给背包按钮） */
+    stamX: number;
     addLabel: AddLabelFn;
 }
 
 export class StaminaBar {
     private value: Label = null!;
-    private time: Label = null!;
     private barG: Graphics = null!;
     private barW = 0;
 
@@ -28,7 +34,7 @@ export class StaminaBar {
         bar.layer = Layers.Enum.UI_2D;
         bar.addComponent(UITransform).setContentSize(STAM_W, STAM_H);
         this.host.page.addChild(bar);
-        bar.setPosition(0, this.host.stamY, 0);
+        bar.setPosition(this.host.stamX, this.host.stamY, 0);
 
         const g = bar.addComponent(Graphics);
         g.fillColor = withAlpha(Color.WHITE, 228);
@@ -39,19 +45,20 @@ export class StaminaBar {
         g.roundRect(-STAM_W / 2 + 1, -STAM_H / 2 + 1, STAM_W - 2, STAM_H - 2, 17);
         g.stroke();
 
-        this.host.addLabel(bar, '灵力', 18, colorOf('ink'), -STAM_W / 2 + 28, 12, 0, 0.5, true);
-        this.time = this.host.addLabel(bar, '', 12, withAlpha(colorOf('ink'), 140), -STAM_W / 2 + 28, -14, 0, 0.5);
+        this.host.addLabel(bar, '灵力', 18, colorOf('ink'), -STAM_W / 2 + 28, 0, 0, 0.5, true);
         this.value = this.host.addLabel(bar, '', 18, colorOf('ink'), STAM_W / 2 - 28, 0, 1, 0.5, true);
 
-        const barW = STAM_W - 240;
+        const barW = STAM_W - 250;
         this.barW = barW;
+        // 贴着左侧「灵力」两字起来，右侧给数值留够空档，整条不是居中
+        const barLeft = -STAM_W / 2 + 28 + LABEL_W + LEFT_GAP;
         const track = new Node('stamTrack');
         track.layer = Layers.Enum.UI_2D;
         track.addComponent(UITransform).setContentSize(barW, STAM_BAR_H);
         bar.addChild(track);
-        track.setPosition(0, 0, 0);
+        track.setPosition(barLeft + barW / 2, 0, 0);
         const tg = track.addComponent(Graphics);
-        tg.fillColor = colorOf('ink', 30);
+        tg.fillColor = colorOf('stamTrack', 190);
         tg.roundRect(-barW / 2, -STAM_BAR_H / 2, barW, STAM_BAR_H, STAM_BAR_H / 2);
         tg.fill();
 
@@ -61,7 +68,7 @@ export class StaminaBar {
         ft.setContentSize(barW, STAM_BAR_H);
         ft.setAnchorPoint(0, 0.5);
         bar.addChild(fill);
-        fill.setPosition(-barW / 2, 0, 0);
+        fill.setPosition(barLeft, 0, 0);
         this.barG = fill.addComponent(Graphics);
     }
 
@@ -70,15 +77,16 @@ export class StaminaBar {
         const max = player.staminaMax;
         this.value.string = `${st} / ${max}`;
 
-        const left = player.secondsToFull();
-        this.time.string = left <= 0 ? '灵力已满' : `约 ${Math.ceil(left / 60)} 分回满`;
-
         const ratio = max > 0 ? Math.min(1, st / max) : 0;
         const g = this.barG;
         g.clear();
         if (ratio > 0.005) {
-            g.fillColor = colorOf(ratio >= 0.999 ? 'barFillFull' : 'barFill');
+            // 配色跟仙府灵力卡一致：青绿填充 + 上半部一道淡高光
+            g.fillColor = colorOf('stamBarFill', ratio >= 0.999 ? 255 : 235);
             g.roundRect(0, -STAM_BAR_H / 2, this.barW * ratio, STAM_BAR_H, STAM_BAR_H / 2);
+            g.fill();
+            g.fillColor = withAlpha(Color.WHITE, 70);
+            g.roundRect(0, 0, this.barW * ratio, STAM_BAR_H * 0.42, STAM_BAR_H * 0.21);
             g.fill();
         }
     }

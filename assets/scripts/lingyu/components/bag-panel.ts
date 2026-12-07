@@ -14,6 +14,7 @@ import { player } from '../../shared/services/player-state';
 import { SEEDS } from '../../shared/constants/seeds';
 import { MATERIAL_ITEMS, BAG_CATEGORIES, BagCategory } from '../../shared/constants/items';
 import { AddLabelFn, LoadPlantFrameFn } from '../types/lingyu-types';
+import { attachOverlay } from './overlay';
 
 export interface BagHost {
     page: Node;
@@ -88,7 +89,8 @@ export function showBagPanel(host: BagHost, initialCategory?: BagCategory): { re
     const root = new Node('BagPanel');
     root.layer = Layers.Enum.UI_2D;
     root.addComponent(UITransform).setContentSize(vis.width, vis.height);
-    host.page.addChild(root);
+    // 弹框要盖住常驻 UI（底部导航栏/顶栏），挂到页面外层再置顶
+    attachOverlay(host.page, root);
 
     const mask = new Node('mask');
     mask.layer = Layers.Enum.UI_2D;
@@ -181,7 +183,7 @@ export function showBagPanel(host: BagHost, initialCategory?: BagCategory): { re
     sv.horizontal = false;
     sv.bounceDuration = 0.2;
 
-    // 从哪个场景打开就落在对应分类（青木林 → 灵木，百草园 → 灵药），缺省第 0 个
+    // 从哪个场景打开就落在对应分类（青木林 → 青木，百草园 → 灵药），缺省第 0 个
     let tabIndex = initialCategory ? BAG_CATEGORIES.indexOf(initialCategory) : 0;
     if (tabIndex < 0) tabIndex = 0;
 

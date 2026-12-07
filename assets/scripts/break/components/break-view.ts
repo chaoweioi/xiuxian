@@ -11,6 +11,7 @@ import {
     BAR_W, BAR_H, FORMATION_SIZE, CHAR_W, CHAR_H, WAVE_SIZE, TOP_SHIFT,
 } from '../constants/break-layout';
 import type { BreakPanel } from './break-panel';
+import { loadPlantFrameByName } from '../../shared/services/bundle-frames';
 
 /** 突破页的全部节点装配（从 BreakPanel.build() 原样搬出） */
 export function buildBreakView(panel: BreakPanel) {
@@ -233,7 +234,7 @@ export function buildBreakView(panel: BreakPanel) {
     pillRoot.setPosition(0, btnY + 48 + 11 + 17, 0);
     panel.costPillRoot = pillRoot;
 
-    const PILL_ICONS = ['灵木', '灵石', ''];
+    const PILL_ICONS = ['青木', '灵石', ''];
     for (let i = 0; i < 3; i += 1) {
         const pill = new Node('pill' + i);
         pill.layer = Layers.Enum.UI_2D;
@@ -251,7 +252,13 @@ export function buildBreakView(panel: BreakPanel) {
         isp.sizeMode = Sprite.SizeMode.CUSTOM;
         isp.trim = false;
         const iconName = PILL_ICONS[i];
-        if (iconName) {
+        if (iconName === '青木') {
+            // 青木的图在 bundles/plants 里
+            isp.trim = true;
+            loadPlantFrameByName('青木', (frame) => {
+                if (frame && isp.isValid) isp.spriteFrame = frame;
+            });
+        } else if (iconName) {
             resources.load(`icon/${iconName}/spriteFrame`, SpriteFrame, (err, frame) => {
                 if (!err && frame) isp.spriteFrame = frame;
                 else console.warn(`[BreakPanel] 消耗图标加载失败：${iconName}`, err);

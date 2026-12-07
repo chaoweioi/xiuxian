@@ -1,9 +1,9 @@
-﻿/**
+/**
  * 灵域页：青木林（伐木列表）
  *
- * 一行一个林区：左图标（暂无树木美术，用 80×80 占位）、中间标题/掉落/进度条/本轮收获、
- * 右 120×60 三态按钮（境界不足 / 开始砍伐 / 停止）。
- * 产出一份灵木就立刻进账到顶栏资源，所以没有「收取」这一步。
+ * 一行一棵树（九棵树见 `forest-areas.ts`）：左树木图（`treeArt`，缺图退回「林」字占位）、
+ * 中间标题/掉落/进度条/本轮收获、右 120×60 三态按钮（境界不足 / 开始砍伐 / 停止）。
+ * 产出一份立刻入账到背包或顶栏资源，所以没有「收取」这一步。
  */
 import {
     Node, UITransform, Graphics, Layers, Color, Sprite, SpriteFrame, resources,
@@ -13,6 +13,8 @@ import { colorOf, withAlpha } from '../../shared/constants/game-colors';
 import { player } from '../../shared/services/player-state';
 import { FOREST_AREAS, ForestAreaDef } from '../../shared/constants/forest-areas';
 import { AddLabelFn, ToastFn } from '../types/lingyu-types';
+import { loadPlantFrame, PlantAssetHost } from './plant-assets';
+import { itemById } from '../../shared/constants/items';
 
 export interface ForestListHost {
     viewW: number;
@@ -32,7 +34,6 @@ const AXE_SIZE = 44;
 
 interface RowView {
     def: ForestAreaDef;
-    icon: Node;
     axe: Node;
     /** 进度条填充节点：只改 scale.x */
     barNode: Node;
@@ -46,6 +47,8 @@ interface RowView {
 
 export class ForestList {
     private rows: RowView[] = [];
+    /** 树木图走 bundle：自己的缓存，和百草园的作物图分开 */
+    private assets: PlantAssetHost = { bundle: null, plantFrames: {} };
 
     constructor(private host: ForestListHost) {}
 
@@ -90,7 +93,7 @@ export class ForestList {
         bg.roundRect(-rowW / 2 + 1, -ROW_H + 1, rowW - 2, ROW_H - 2, 21);
         bg.stroke();
 
-        // 左侧图标（占位：圆角底 + 「林」）
+        // 左侧树木图标（缺图时退回「林」字占位）
         const iconX = -rowW / 2 + PAD + ICON / 2;
         const iconY = -ROW_H / 2;
         const icon = new Node('treeIcon');
@@ -99,7 +102,12 @@ export class ForestList {
         row.addChild(icon);
         icon.setPosition(iconX, iconY, 0);
 
-        const ig = icon.addComponent(Graphics);
+        const ph = new Node('treePlaceholder');
+        ph.layer = Layers.Enum.UI_2D;
+        ph.addComponent(UITransform).setContentSize(ICON, ICON);
+        icon.addChild(ph);
+
+        const ig = ph.addComponent(Graphics);
         ig.fillColor = withAlpha(colorOf('barFill'), 40);
         ig.roundRect(-ICON / 2, -ICON / 2, ICON, ICON, 18);
         ig.fill();
@@ -108,7 +116,9 @@ export class ForestList {
         ig.roundRect(-ICON / 2, -ICON / 2, ICON, ICON, 18);
         ig.stroke();
 
-        this.host.addLabel(icon, '林', 34, withAlpha(colorOf('barFill'), 220), 0, 0, 0.5, 0.5, true);
+        this.host.addLabel(ph, '林', 34, withAlpha(colorOf('barFill'), 220), 0, 0, 0.5, 0.5, true);
+
+        if (def.treeArt) this.buildTreeIcon(icon, ph, def.treeArt);
 
         // 斧头（砍伐中在图标右上角来回劈）
         const axe = new Node('axe');
@@ -128,35 +138,45 @@ export class ForestList {
         const midLeft = -rowW / 2 + PAD + ICON + MID_GAP;
         const midW = rowW - PAD * 2 - ICON - MID_GAP * 2 - BTN_W;
 
-        this.host.addLabel(row, def.name, 18, colorOf('ink'), midLeft, -24, 0, 0.5, true);
+        // 标题：区域（境界） · 树木
+        this.host.addLabel(row, `${def.name}（${def.realmName}） · ${def.treeName}`,
+            15, colorOf('ink'), midLeft, -22, 0, 0.5, true);
 
-        // 掉落：基础 + 稀有（图标右沿 + 8px 再写名字，避免叠在一起）
-        const dropX = midLeft + 160;
-        this.host.addLabel(row, '掉落：', 12, withAlpha(colorOf('ink'), 150), dropX, -24, 0, 0.5);
+        // 掉落：单独占一行，图标右沿 + 8px 再写名字，避免叠在一起
+        const dropX = midLeft;
+        this.host.addLabel(row, '掉落：', 12, withAlpha(colorOf('ink'), 150), dropX, -44, 0, 0.5);
         const dropIcon = new Node('dropIcon');
         dropIcon.layer = Layers.Enum.UI_2D;
         dropIcon.addComponent(UITransform).setContentSize(20, 20);
         row.addChild(dropIcon);
-        dropIcon.setPosition(dropX + 50, -24, 0);
-        if (def.dropItemId === 'wood') {
+        dropIcon.setPosition(dropX + 50, -44, 0);
+        const drop = itemById(def.dropItemId);
+        if (drop && drop.plant) {
+            const dSp = dropIcon.addComponent(Sprite);
+            dSp.sizeMode = Sprite.SizeMode.CUSTOM;
+            dSp.trim = true;
+            loadPlantFrame(this.assets, drop.plant, (frame) => {
+                if (frame && dSp.isValid) dSp.spriteFrame = frame;
+            });
+        } else if (drop && drop.icon) {
             const dSp = dropIcon.addComponent(Sprite);
             dSp.sizeMode = Sprite.SizeMode.CUSTOM;
             dSp.trim = false;
-            resources.load('icon/灵木/spriteFrame', SpriteFrame, (err, frame) => {
+            resources.load(`icon/${drop.icon}/spriteFrame`, SpriteFrame, (err, frame) => {
                 if (!err && frame && dSp.isValid) dSp.spriteFrame = frame;
             });
         } else {
-            // 其余木材暂无美术：用纯色圆占位
+            // 既没专属图也没图标：纯色圆占位
             const dg = dropIcon.addComponent(Graphics);
             dg.fillColor = colorOf('wood');
             dg.circle(0, 0, 9);
             dg.fill();
         }
 
-        this.host.addLabel(row, def.dropName, 12, withAlpha(colorOf('ink'), 170), dropX + 68, -24, 0, 0.5);
+        this.host.addLabel(row, def.dropName, 12, withAlpha(colorOf('ink'), 170), dropX + 68, -44, 0, 0.5);
 
         // 进度条：整条画满一次，之后只改 scale.x
-        const barY = -58;
+        const barY = -66;
         const track = new Node('barTrack');
         track.layer = Layers.Enum.UI_2D;
         track.addComponent(UITransform).setContentSize(midW, BAR_H);
@@ -181,10 +201,10 @@ export class ForestList {
 
         const barText = this.host.addLabel(row, '', 10, colorOf('ink'), midLeft + midW / 2, barY, 0.5, 0.5, true);
 
-        const subText = this.host.addLabel(row, '', 12, withAlpha(colorOf('ink'), 165), midLeft, -82, 0, 0.5);
+        const subText = this.host.addLabel(row, '', 12, withAlpha(colorOf('ink'), 165), midLeft, -88, 0, 0.5);
 
         // 稀有掉落：跟在累计后面，点了弹一个浮动小提示
-        this.buildCritChip(row, def, midLeft + midW - 101, -82);
+        this.buildCritChip(row, def, midLeft + midW - 101, -88);
 
 
         // 右侧按钮
@@ -200,9 +220,30 @@ export class ForestList {
         btn.on(Node.EventType.TOUCH_END, () => this.onRowClick(def));
 
         return {
-            def, icon, axe, barNode: fill, barText, subText, btnG, btnLabel,
+            def, axe, barNode: fill, barText, subText, btnG, btnLabel,
             wasChopping: false,
         };
+    }
+
+    /** 树木图：加载成功就盖掉占位层，失败（缺 .meta / 未勾 bundle）保持占位 */
+    private buildTreeIcon(icon: Node, placeholder: Node, art: string) {
+        const tree = new Node('tree');
+        tree.layer = Layers.Enum.UI_2D;
+        tree.addComponent(UITransform).setContentSize(ICON, ICON);
+        icon.addChild(tree);
+
+        const sp = tree.addComponent(Sprite);
+        sp.sizeMode = Sprite.SizeMode.CUSTOM;
+        // 512 图四周有透明边，裁掉再铺满 80，否则树会缩在中间
+        sp.trim = true;
+        tree.active = false;
+
+        loadPlantFrame(this.assets, art, (frame) => {
+            if (!frame || !tree.isValid) return;
+            sp.spriteFrame = frame;
+            tree.active = true;
+            if (placeholder.isValid) placeholder.active = false;
+        });
     }
 
     /** 「稀有掉落：X」小条目：点它用小提示报当前掉落几率 */
@@ -270,7 +311,7 @@ export class ForestList {
         if (player.forestChopping(def.id)) {
             player.stopForest(def.id);
             const got = player.forestRound(def.id);
-            this.host.toast(`本轮结束 · 共砍伐 ${got} 灵木`);
+            this.host.toast(`本轮结束 · 共砍伐 ${got} ${def.dropName}`);
         } else {
             if (player.forestBusyByOther(def.id)) {
                 this.host.toast('筑基期前只能同时砍伐一处');
@@ -293,7 +334,7 @@ export class ForestList {
     }
 
     /**
-     * 每帧由主组件调用：结算新产出的灵木（自动入账）并推进进度条。
+     * 每帧由主组件调用：结算新产出的掉落（自动入账）并推进进度条。
      */
     tick() {
         player.settleForests();
@@ -364,15 +405,7 @@ export class ForestList {
     }
 
     private startChopFx(row: RowView) {
-        Tween.stopAllByTarget(row.icon);
-        row.icon.angle = 0;
-        tween(row.icon)
-            .to(0.7, { angle: 3 })
-            .to(0.7, { angle: -3 })
-            .union()
-            .repeatForever()
-            .start();
-
+        // 树本身保持静止，只有斧头在劈
         row.axe.active = true;
         Tween.stopAllByTarget(row.axe);
         row.axe.angle = -35;
@@ -385,9 +418,7 @@ export class ForestList {
     }
 
     private stopChopFx(row: RowView) {
-        Tween.stopAllByTarget(row.icon);
         Tween.stopAllByTarget(row.axe);
-        row.icon.angle = 0;
         row.axe.angle = -35;
         row.axe.active = false;
     }
