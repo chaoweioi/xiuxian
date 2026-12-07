@@ -1,6 +1,6 @@
-import {
+﻿import {
     _decorator, Component, Node, UITransform, Label, Graphics, Layers,
-    view, Color, EventTouch, Mask, UIOpacity, tween, ScrollView, Sprite, Vec3,
+    view, Color, EventTouch, Mask, UIOpacity, tween, ScrollView, Sprite, SpriteFrame, Vec3,
 } from 'cc';
 import { colorOf, withAlpha } from '../../shared/constants/game-colors';
 import { fs } from '../../shared/constants/game-config';
@@ -8,8 +8,11 @@ import { TABS, VIEW_INSET, TAB_H, STAM_H } from '../constants/lingyu-layout';
 import { DialogButton, AddLabelFn } from '../types/lingyu-types';
 import { buildTabs as buildTabBar, applyTabState, buildPlaceholder } from './tab-bar';
 import { FieldGrid, HarvestFly } from './field-grid';
+import { ForestList } from './forest-list';
+import { TopHud } from '../../shared/components/top-hud';
 import { StaminaBar } from './stamina-bar';
 import { showBagPanel } from './bag-panel';
+import { BagCategory } from '../../shared/constants/items';
 import { player } from '../../shared/services/player-state';
 
 const { ccclass } = _decorator;
@@ -22,6 +25,16 @@ const HARVEST_BTN_H = 56;
 const HARVEST_BTN_GAP = 14;
 /** 按钮中心相对灵力条中心的纵向偏移 */
 const HARVEST_BTN_OFFSET_Y = 40;
+
+/** 每个 Tab 打开背包时默认落在哪个分类 */
+const BAG_CATEGORY_OF_TAB: Record<string, BagCategory> = {
+    百草园: '灵药',
+    青木林: '灵木',
+    碧水潭: '水产',
+    仙膳坊: '灵食',
+    灵脉矿洞: '灵矿',
+    万兽栏: '灵兽',
+};
 
 /**
  * 灵域页：顶部沿用共用 TopHud；六个 Tab 切换内容；
@@ -52,15 +65,20 @@ export class LingyuPanel extends Component {
 
     private stamina!: StaminaBar;
     private grid!: FieldGrid;
+    private forest!: ForestList;
 
     /** 一键收获按钮的绘制对象：随「有没有成熟作物」切换金 / 灰 */
     private harvestAllG: Graphics | null = null;
     private harvestAllLabel: Label | null = null;
     private harvestAllReady = false;
+    /** 一键收获按钮节点（只有百草园显示） */
+    private harvestAllBtn: Node | null = null;
     /** 离线自动收获开关（筑基期后才显示） */
     private autoHarvestBtn: Node | null = null;
     /** 左下角的背包入口：收获的作物统一飞向它 */
     private bagBtn: Node | null = null;
+    /** 背包打开时把数量同步到界面；关闭后调用会被内部忽略 */
+    private bagRefresh: (() => void) | null = null;
 
     /** 传给子视图的 addLabel：保持 this 绑定 */
     private readonly addLabelFn: AddLabelFn = (parent, text, size, color, x, y, ax, ay, bold) =>
@@ -80,11 +98,16 @@ export class LingyuPanel extends Component {
     }
 
     update(dt: number) {
+        // 青木林进度条要逐帧匀速推进，不能等 0.25 秒一跳
+        if (this.tabIndex === 1) this.forest.tick();
+
         this.refreshTimer += dt;
         if (this.refreshTimer >= 0.25) {
             this.refreshTimer = 0;
             this.stamina.refresh();
             this.grid.refreshCrops();
+            this.forest.refresh();
+            if (this.bagRefresh) this.bagRefresh();
             this.refreshHarvestAllState();
             this.refreshAutoHarvestVisibility();
         }
@@ -113,12 +136,22 @@ export class LingyuPanel extends Component {
             flyGrain: (items, grain, prefix) => this.flyGrain(items, grain, prefix),
         });
 
+        this.forest = new ForestList({
+            viewW: this.viewW,
+            addLabel: this.addLabelFn,
+            toast: (text) => this.toast(text),
+        });
         this.buildTabs();
         this.buildScrollView();
         this.buildStaminaBar();
         this.buildHarvestAll();
         this.buildAutoHarvestToggle();
         this.buildBagButton();
+    }
+
+    /** 背包默认落在哪一页：跟当前 Tab 的产地对应 */
+    private bagCategoryOfCurrentTab(): BagCategory {
+        return BAG_CATEGORY_OF_TAB[TABS[this.tabIndex]] || '灵药';
     }
 
     /** 按钮行最左侧：打开背包 */
@@ -146,11 +179,11 @@ export class LingyuPanel extends Component {
         this.bagBtn = btn;
 
         btn.on(Node.EventType.TOUCH_END, () => {
-            showBagPanel({
+            this.bagRefresh = showBagPanel({
                 page: this.node,
                 addLabel: this.addLabelFn,
                 loadPlantFrame: this.grid.loadPlantFrame,
-            });
+            }, this.bagCategoryOfCurrentTab()).refresh;
         });
     }
 
@@ -169,6 +202,7 @@ export class LingyuPanel extends Component {
         const label = this.addLabelFn(btn, '一键收获', 18, colorOf('ink'), 0, 0, 0.5, 0.5, true);
         this.harvestAllG = g;
         this.harvestAllLabel = label;
+        this.harvestAllBtn = btn;
         this.harvestAllReady = this.grid.hasRipe();
         this.paintPill(g, label, bw, bh, this.harvestAllReady);
 
@@ -243,7 +277,7 @@ export class LingyuPanel extends Component {
     }
 
     /** 收获的作物飞向左下角背包：单株和一键共用，每株用自己那张图 */
-    private flyGrain(items: HarvestFly[], grain: number, prefix = '一键收获') {
+    private flyGrain(items: HarvestFly[], amount: number, prefix = '一键收获', unit = '灵谷') {
         // 落点就是背包按钮的位置（同属页面节点，坐标可直接用）
         let target = new Vec3(-this.viewW / 2 + BAG_BTN_W / 2,
             this.stamY + STAM_H / 2 + HARVEST_BTN_OFFSET_Y, 0);
@@ -260,14 +294,15 @@ export class LingyuPanel extends Component {
                 const sp = n.addComponent(Sprite);
                 sp.sizeMode = Sprite.SizeMode.CUSTOM;
                 sp.trim = true;
-                this.grid.loadPlantFrame(item.art, (frame) => {
+                const applyFrame = (frame: SpriteFrame | null) => {
                     if (!frame || !n.isValid) return;
                     sp.spriteFrame = frame;
                     const r = frame.rect;
                     if (r.width <= 0 || r.height <= 0) return;
                     const k = Math.min(48 / r.width, 48 / r.height);
                     n.getComponent(UITransform)!.setContentSize(r.width * k, r.height * k);
-                });
+                };
+                this.grid.loadPlantFrame(item.art, applyFrame);
 
                 // 前段边飞边缓慢放大，后段收进背包时缩小
                 const start = item.pos.clone();
@@ -280,7 +315,22 @@ export class LingyuPanel extends Component {
             }, i * 0.05);
         });
 
-        this.toast(`${prefix} · +${grain} 灵谷`);
+        this.toast(`${prefix} · +${amount} ${unit}`);
+
+        // 收进背包的同时把顶栏数字刷一遍，不等 0.25 秒的定时刷新
+        const hud = this.findTopHud();
+        if (hud) hud.refreshNow();
+    }
+
+    /** 顶栏挂在 Canvas 上，页面节点只是它的兄弟，所以要往上找 */
+    private findTopHud(): TopHud | null {
+        let n: Node | null = this.node;
+        while (n) {
+            const c = n.getComponent(TopHud);
+            if (c) return c;
+            n = n.parent;
+        }
+        return null;
     }
 
     private buildStaminaBar() {
@@ -339,7 +389,7 @@ export class LingyuPanel extends Component {
         this.scrollView = sv;
     }
 
-    /** 百草园 = 2×2 网格田地；其它 Tab 暂用占位卡片 */
+    /** 百草园 = 田地网格；青木林 = 伐木列表；其它 Tab 暂用占位卡片 */
     private buildTabPanel(parent: Node, index: number): Node {
         const panel = new Node('panel_' + TABS[index]);
         panel.layer = Layers.Enum.UI_2D;
@@ -349,9 +399,11 @@ export class LingyuPanel extends Component {
         parent.addChild(panel);
         panel.setPosition(0, 0, 0);
 
-        const h = index === 0
-            ? this.grid.build(panel)
-            : buildPlaceholder({ viewW: this.viewW, addLabel: this.addLabelFn }, panel, index);
+        let h = 0;
+        if (index === 0) h = this.grid.build(panel);
+        else if (index === 1) h = this.forest.build(panel);
+        else h = buildPlaceholder({ viewW: this.viewW, addLabel: this.addLabelFn }, panel, index);
+
         pt.setContentSize(this.viewW, h);
         this.panelHeights[index] = h;
         return panel;
@@ -395,6 +447,10 @@ export class LingyuPanel extends Component {
             this.content.setPosition(0, this.baseTopY, 0);
         }
         if (this.scrollView) this.scrollView.scrollToTop(0);
+        // 一键收获只属于百草园
+        if (this.harvestAllBtn && this.harvestAllBtn.isValid) {
+            this.harvestAllBtn.active = index === 0;
+        }
     }
 
     /** 通用弹窗：全屏遮罩 + 居中卡片 + 横排按钮 */

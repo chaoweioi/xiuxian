@@ -51,6 +51,10 @@ export const COLOR_HEX = {
     stamTrack: '#F4F8F4',
     /** 灵力数值文字：深青 */
     stamText: '#2F4F4F',
+    /** 青木林：开始砍伐按钮（青绿） */
+    chopStart: '#2FB394',
+    /** 青木林：停止按钮（橙） */
+    chopStop: '#E0893C',
 };
 
 /** '#RRGGBB' → cc.Color */

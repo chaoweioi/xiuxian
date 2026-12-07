@@ -9,6 +9,7 @@ import {
     Layers, resources, view, Color, Vec2, Vec3, tween, UIOpacity, EventTouch,
 } from 'cc';
 import { colorOf, withAlpha } from '../../shared/constants/game-colors';
+import { realmSubIndex } from '../../shared/constants/realms';
 import { BreakResult } from '../../shared/services/player-state';
 import { addLabel } from '../utils/label-factory';
 
@@ -183,8 +184,8 @@ export class BreakResultView {
             });
         }
 
-        // 星星：最多 10 颗，宽度自适应居中
-        const count = Math.max(1, Math.min(10, level));
+        // 星星 = 本大境界内的第几小级（最多 10 颗，宽度自适应居中）
+        const count = Math.max(1, Math.min(10, realmSubIndex(level - 1)));
         const star = 12;
         const gap = 3;
         const total = count * star + (count - 1) * gap;

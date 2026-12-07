@@ -3,10 +3,11 @@ import { GAME_CONFIG, debugOn } from '../constants/game-config';
 import { REALMS, DEFAULT_REALM_INDEX, realmAt, isBigBreak } from '../constants/realms';
 import { SEEDS } from '../constants/seeds';
 import { cropRipeSec } from '../constants/crops';
+import { FOREST_AREAS, ForestAreaDef } from '../constants/forest-areas';
 
 const SAVE_KEY = 'yijianrudao_player_v1';
 /** 存档结构版本：改动默认背包/田地数据时 +1，读档时做一次性迁移 */
-const SAVE_VERSION = 5;
+const SAVE_VERSION = 8;
 
 interface SaveData {
     /** 存档结构版本 */
@@ -39,6 +40,10 @@ interface SaveData {
     crops?: Record<string, { seed: string; plantedAt: number }>;
     /** 离线自动收获开关 */
     offlineAutoHarvest?: boolean;
+    /** 青木林：区域 id → { since, round } */
+    forests?: Record<string, { since: number | null; round: number }>;
+    /** 通用材料背包 */
+    items?: Record<string, number>;
 }
 
 /** 一次突破的前后对比数据，给结算面板用 */
@@ -107,6 +112,12 @@ class PlayerState {
     /** 本次冷启动结算掉的离线收获，等灵域页展示后清空 */
     private pendingOfflineHarvest: { count: number; grain: number } | null = null;
 
+    /** 青木林伐木状态：区域 id → { since（本轮起点，null = 停工）, round（本轮已砍到的数量） } */
+    forests: Record<string, { since: number | null; round: number }> = {};
+
+    /** 通用材料背包：物品 id → 数量（灵木/灵石等货币不放这里，见 itemCount） */
+    items: Record<string, number> = {};
+
     /** 任务进度（每日刷新，跨天清零） */
     woodTimes = 0;
     plantTimes = 0;
@@ -127,6 +138,8 @@ class PlayerState {
         this.syncStamina();
         this.ensureDailyTasks();
         this.settleOfflineHarvest();
+        // 青木林：把离线期间产出的灵木补进账
+        this.settleForests();
     }
 
     // ---------------------------------------------------------------- 境界
@@ -458,6 +471,155 @@ class PlayerState {
         return r;
     }
 
+    // ---------------------------------------------------------------- 青木林
+
+    private areaOf(id: string): ForestAreaDef | null {
+        for (const a of FOREST_AREAS) {
+            if (a.id === id) return a;
+        }
+        return null;
+    }
+
+    /** 每个区域都要有一条状态，读档/首次进游戏时补齐 */
+    private ensureForests() {
+        for (const a of FOREST_AREAS) {
+            if (!this.forests[a.id]) this.forests[a.id] = { since: null, round: 0 };
+        }
+    }
+
+    /** 仓库上限：随境界提高 */
+    forestCap(id: string): number {
+        const a = this.areaOf(id);
+        if (!a) return 0;
+        return a.capBase + this.realmIndex * a.capPerRealm;
+    }
+
+    forestUnlocked(id: string): boolean {
+        const a = this.areaOf(id);
+        return a ? this.realmIndex >= a.unlockRealmIndex : false;
+    }
+
+    /** 是否正在砍 */
+    forestChopping(id: string): boolean {
+        const st = this.forests[id];
+        return !!st && st.since !== null;
+    }
+
+    /** 某物品的数量：货币类直接读玩家字段，其余读材料背包 */
+    itemCount(id: string): number {
+        if (id === 'wood') return this.wood;
+        if (id === 'stone') return this.stone;
+        if (id === 'grain' || id === 'linggu') return this.grain;
+        if (id === 'demonCore') return this.demonCore;
+        return this.items[id] || 0;
+    }
+
+    /** 加物品：货币类记到玩家字段，其余进材料背包 */
+    addItem(id: string, amount: number) {
+        if (amount <= 0) return;
+        if (id === 'wood') this.wood += amount;
+        else if (id === 'stone') this.stone += amount;
+        else if (id === 'grain') this.grain += amount;
+        else if (id === 'demonCore') this.demonCore += amount;
+        else this.items[id] = (this.items[id] || 0) + amount;
+    }
+
+    /**
+     * 把「已经产出但还没入账」的掉落立刻发到玩家身上，并推进本轮计数。
+     * 每一份产出都可能按 critRate 暴击，额外掉一个稀有物。
+     * 到本轮上限就自动结束（按钮回到「开始砍伐」）。
+     * 每帧、读档、停止前都会调，所以离线期间的产出也会在下次进游戏时补齐。
+     */
+    settleForest(id: string) {
+        const a = this.areaOf(id);
+        const st = this.forests[id];
+        if (!a || !st || st.since === null) return;
+
+        const cap = this.forestCap(id);
+        const due = Math.min(cap, Math.floor((Date.now() - st.since) / 1000 / a.secondsPerItem));
+        if (due <= st.round) return;
+
+        const gained = due - st.round;
+        for (let i = 0; i < gained; i += 1) {
+            this.addItem(a.dropItemId, 1);
+            if (Math.random() < a.critRate) this.addItem(a.rareItemId, 1);
+        }
+        st.round = due;
+        if (st.round >= cap) st.since = null;
+        this.save();
+    }
+
+    /** 所有区域一起结算（进游戏时清一遍离线产出） */
+    settleForests() {
+        for (const a of FOREST_AREAS) this.settleForest(a.id);
+    }
+
+    /** 本轮已砍伐的数量 */
+    forestRound(id: string): number {
+        const st = this.forests[id];
+        return st ? st.round : 0;
+    }
+
+    /** 本轮是否已经砍满（自动停工） */
+    forestRoundFull(id: string): boolean {
+        return this.forestRound(id) >= this.forestCap(id);
+    }
+
+    /** 当前这一份灵木的进度 0~1，给进度条用 */
+    forestItemProgress(id: string): number {
+        const a = this.areaOf(id);
+        const st = this.forests[id];
+        if (!a || !st) return 0;
+        if (this.forestRoundFull(id)) return 1;
+        if (st.since === null) return 0;
+        const sec = (Date.now() - st.since) / 1000;
+        return (sec % a.secondsPerItem) / a.secondsPerItem;
+    }
+
+    /** 当前这一份已经走了几秒 */
+    forestItemSeconds(id: string): number {
+        const a = this.areaOf(id);
+        const st = this.forests[id];
+        if (!a || !st || st.since === null) return 0;
+        return ((Date.now() - st.since) / 1000) % a.secondsPerItem;
+    }
+
+    /**
+     * 筑基之前只能同时砍一处：除自己以外还有别的区域在砍才返回 true。
+     * 砍满会自动停工，所以不存在「满了还占名额」的情况。
+     */
+    forestBusyByOther(id: string): boolean {
+        if (this.realmIndex >= GAME_CONFIG.forestMultiChopRealmIndex) return false;
+        for (const a of FOREST_AREAS) {
+            if (a.id === id) continue;
+            if (this.forestChopping(a.id)) return true;
+        }
+        return false;
+    }
+
+    /** 开始新一轮：扣灵力、重置本轮计数；已在砍或未解锁返回 false */
+    startForest(id: string): boolean {
+        if (!this.forestUnlocked(id) || this.forestChopping(id)) return false;
+        if (this.forestBusyByOther(id)) return false;
+        if (!this.spendStamina(GAME_CONFIG.forestStartStamina)) return false;
+        const st = this.forests[id];
+        if (st) {
+            st.since = Date.now();
+            st.round = 0;
+        }
+        this.save();
+        return true;
+    }
+
+    /** 停止：先把已产出的入账，再结束这一轮（本轮计数保留到下次开始） */
+    stopForest(id: string) {
+        const st = this.forests[id];
+        if (!st || st.since === null) return;
+        this.settleForest(id);
+        st.since = null;
+        this.save();
+    }
+
     // ---------------------------------------------------------------- 突破
 
     /** 最后一次突破的前后数据（结算面板读它） */
@@ -548,6 +710,8 @@ class PlayerState {
             seeds: { ...this.seeds },
             crops: { ...this.crops },
             offlineAutoHarvest: this.offlineAutoHarvest,
+            forests: { ...this.forests },
+            items: { ...this.items },
         };
         try {
             sys.localStorage.setItem(SAVE_KEY, JSON.stringify(data));
@@ -568,6 +732,26 @@ class PlayerState {
             if (typeof d.grain === 'number') this.grain = d.grain;
             if (typeof d.demonCore === 'number') this.demonCore = d.demonCore;
             if (typeof d.offlineAutoHarvest === 'boolean') this.offlineAutoHarvest = d.offlineAutoHarvest;
+            if (d.forests && typeof d.forests === 'object') {
+                const next: Record<string, { since: number | null; round: number }> = {};
+                for (const k of Object.keys(d.forests)) {
+                    const v = d.forests[k];
+                    if (!v || typeof v !== 'object') continue;
+                    next[k] = {
+                        since: typeof v.since === 'number' ? v.since : null,
+                        round: typeof v.round === 'number' && v.round > 0 ? Math.floor(v.round) : 0,
+                    };
+                }
+                this.forests = next;
+            }
+            if (d.items && typeof d.items === 'object') {
+                const next: Record<string, number> = {};
+                for (const k of Object.keys(d.items)) {
+                    const v = d.items[k];
+                    if (typeof v === 'number' && v > 0) next[k] = Math.floor(v);
+                }
+                this.items = next;
+            }
             if (typeof d.idleStart === 'number') this.idleStart = d.idleStart;
 
             if (typeof d.realmIndex === 'number') {
@@ -633,6 +817,10 @@ class PlayerState {
                     if (this.seeds[s.id] === undefined) this.seeds[s.id] = 3;
                 }
             }
+            // v7：境界表从 10 级扩到 55 级，炼气多了「十层（大圆满）」，筑基初期从下标 9 挪到 10
+            if (ver < 7 && this.realmIndex >= 9) this.realmIndex += 1;
+            // v8：伐木改成「产出一份即入账」，旧的三段式(accum)状态作废，全部重置
+            if (ver < 8) this.forests = {};
         } catch (e) {
             // 数据损坏时用默认值
         }
@@ -641,6 +829,7 @@ class PlayerState {
         this.stamina = Math.min(this.stamina, this.staminaMax);
 
         this.ensureTrailingLockedField();
+        this.ensureForests();
 
         // 调试：固定成随时可突破的状态
         this.applyBreakTestState();
