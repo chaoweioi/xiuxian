@@ -1,0 +1,134 @@
+{
+  "ver": "1.0.27",
+  "importer": "image",
+  "imported": true,
+  "uuid": "d3bbd1cd-7bba-48f2-ae2c-33eb3fb19b96",
+  "files": [
+    ".json",
+    ".png"
+  ],
+  "subMetas": {
+    "6c48a": {
+      "importer": "texture",
+      "uuid": "d3bbd1cd-7bba-48f2-ae2c-33eb3fb19b96@6c48a",
+      "displayName": "化神期区域-碧水潭-雷泽-雷泽小蛟",
+      "id": "6c48a",
+      "name": "texture",
+      "userData": {
+        "wrapModeS": "clamp-to-edge",
+        "wrapModeT": "clamp-to-edge",
+        "imageUuidOrDatabaseUri": "d3bbd1cd-7bba-48f2-ae2c-33eb3fb19b96",
+        "isUuid": true,
+        "visible": false,
+        "minfilter": "linear",
+        "magfilter": "linear",
+        "mipfilter": "none",
+        "anisotropy": 0
+      },
+      "ver": "1.0.22",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "f9941": {
+      "importer": "sprite-frame",
+      "uuid": "d3bbd1cd-7bba-48f2-ae2c-33eb3fb19b96@f9941",
+      "displayName": "化神期区域-碧水潭-雷泽-雷泽小蛟",
+      "id": "f9941",
+      "name": "spriteFrame",
+      "userData": {
+        "trimThreshold": 1,
+        "rotated": false,
+        "offsetX": -0.5,
+        "offsetY": 0,
+        "trimX": 57,
+        "trimY": 22,
+        "width": 397,
+        "height": 468,
+        "rawWidth": 512,
+        "rawHeight": 512,
+        "borderTop": 0,
+        "borderBottom": 0,
+        "borderLeft": 0,
+        "borderRight": 0,
+        "packable": true,
+        "pixelsToUnit": 100,
+        "pivotX": 0.5,
+        "pivotY": 0.5,
+        "meshType": 0,
+        "vertices": {
+          "rawPosition": [
+            -198.5,
+            -234,
+            0,
+            198.5,
+            -234,
+            0,
+            -198.5,
+            234,
+            0,
+            198.5,
+            234,
+            0
+          ],
+          "indexes": [
+            0,
+            1,
+            2,
+            2,
+            1,
+            3
+          ],
+          "uv": [
+            57,
+            490,
+            454,
+            490,
+            57,
+            22,
+            454,
+            22
+          ],
+          "nuv": [
+            0.111328125,
+            0.04296875,
+            0.88671875,
+            0.04296875,
+            0.111328125,
+            0.95703125,
+            0.88671875,
+            0.95703125
+          ],
+          "minPos": [
+            -198.5,
+            -234,
+            0
+          ],
+          "maxPos": [
+            198.5,
+            234,
+            0
+          ]
+        },
+        "isUuid": true,
+        "imageUuidOrDatabaseUri": "d3bbd1cd-7bba-48f2-ae2c-33eb3fb19b96@6c48a",
+        "atlasUuid": "",
+        "trimType": "auto"
+      },
+      "ver": "1.0.12",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "type": "sprite-frame",
+    "fixAlphaTransparencyArtifacts": false,
+    "hasAlpha": true,
+    "redirect": "d3bbd1cd-7bba-48f2-ae2c-33eb3fb19b96@6c48a"
+  }
+}

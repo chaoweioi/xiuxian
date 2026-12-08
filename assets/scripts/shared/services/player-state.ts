@@ -4,6 +4,7 @@ import { REALMS, DEFAULT_REALM_INDEX, realmAt, isBigBreak } from '../constants/r
 import { SEEDS } from '../constants/seeds';
 import { cropRipeSec } from '../constants/crops';
 import { FOREST_AREAS, ForestAreaDef } from '../constants/forest-areas';
+import { WATER_AREAS, WaterAreaDef } from '../constants/water-areas';
 
 const SAVE_KEY = 'yijianrudao_player_v1';
 /** 存档结构版本：改动默认背包/田地数据时 +1，读档时做一次性迁移 */
@@ -42,6 +43,8 @@ interface SaveData {
     offlineAutoHarvest?: boolean;
     /** 青木林：区域 id → { since, round } */
     forests?: Record<string, { since: number | null; round: number }>;
+    /** 碧水潭：水域 id → { since, round } */
+    waters?: Record<string, { since: number | null; round: number }>;
     /** 通用材料背包 */
     items?: Record<string, number>;
 }
@@ -115,6 +118,9 @@ class PlayerState {
     /** 青木林伐木状态：区域 id → { since（本轮起点，null = 停工）, round（本轮已砍到的数量） } */
     forests: Record<string, { since: number | null; round: number }> = {};
 
+    /** 碧水潭垂钓状态：水域 id → { since（本轮起点，null = 收竿）, round（本轮已钓到的数量） } */
+    waters: Record<string, { since: number | null; round: number }> = {};
+
     /** 通用材料背包：物品 id → 数量（青木/灵石等货币不放这里，见 itemCount） */
     items: Record<string, number> = {};
 
@@ -140,6 +146,8 @@ class PlayerState {
         this.settleOfflineHarvest();
         // 青木林：把离线期间产出的青木补进账
         this.settleForests();
+        // 碧水潭：离线期间的钓获同样补进账
+        this.settleWaters();
     }
 
     // ---------------------------------------------------------------- 境界
@@ -544,6 +552,9 @@ class PlayerState {
             this.addItem(a.dropItemId, 1);
             if (Math.random() < a.critRate) this.addItem(a.rareItemId, 1);
         }
+        // 砍下一份木材 = 一次砍伐，计入仙府的每日「伐木」任务（跨天先重置再累加）
+        this.ensureDailyTasks();
+        this.woodTimes += gained;
         st.round = due;
         if (st.round >= cap) st.since = null;
         this.save();
@@ -616,6 +627,123 @@ class PlayerState {
         const st = this.forests[id];
         if (!st || st.since === null) return;
         this.settleForest(id);
+        st.since = null;
+        this.save();
+    }
+
+    // ---------------------------------------------------------------- 碧水潭
+
+    private waterAreaOf(id: string): WaterAreaDef | null {
+        for (const a of WATER_AREAS) {
+            if (a.id === id) return a;
+        }
+        return null;
+    }
+
+    private ensureWaters() {
+        for (const a of WATER_AREAS) {
+            if (!this.waters[a.id]) this.waters[a.id] = { since: null, round: 0 };
+        }
+    }
+
+    waterCap(id: string): number {
+        const a = this.waterAreaOf(id);
+        if (!a) return 0;
+        return a.capBase + this.realmIndex * a.capPerRealm;
+    }
+
+    waterUnlocked(id: string): boolean {
+        const a = this.waterAreaOf(id);
+        return a ? this.realmIndex >= a.unlockRealmIndex : false;
+    }
+
+    /** 是否正在钓（浮漂已经抛下去） */
+    waterFishing(id: string): boolean {
+        const st = this.waters[id];
+        return !!st && st.since !== null;
+    }
+
+    /** 把已经钓到但还没入账的产出发到背包，并推进本轮计数 */
+    settleWater(id: string) {
+        const a = this.waterAreaOf(id);
+        const st = this.waters[id];
+        if (!a || !st || st.since === null) return;
+
+        const cap = this.waterCap(id);
+        const due = Math.min(cap, Math.floor((Date.now() - st.since) / 1000 / a.secondsPerItem));
+        if (due <= st.round) return;
+
+        const gained = due - st.round;
+        for (let i = 0; i < gained; i += 1) {
+            this.addItem(a.dropItemId, 1);
+            if (Math.random() < a.critRate) this.addItem(a.rareItemId, 1);
+        }
+        st.round = due;
+        if (st.round >= cap) st.since = null;
+        this.save();
+    }
+
+    /** 所有水域一起结算（进游戏时补离线钓获） */
+    settleWaters() {
+        for (const a of WATER_AREAS) this.settleWater(a.id);
+    }
+
+    waterRound(id: string): number {
+        const st = this.waters[id];
+        return st ? st.round : 0;
+    }
+
+    waterRoundFull(id: string): boolean {
+        return this.waterRound(id) >= this.waterCap(id);
+    }
+
+    /** 当前这一条的进度 0~1 */
+    waterItemProgress(id: string): number {
+        const a = this.waterAreaOf(id);
+        const st = this.waters[id];
+        if (!a || !st) return 0;
+        if (this.waterRoundFull(id)) return 1;
+        if (st.since === null) return 0;
+        const sec = (Date.now() - st.since) / 1000;
+        return (sec % a.secondsPerItem) / a.secondsPerItem;
+    }
+
+    waterItemSeconds(id: string): number {
+        const a = this.waterAreaOf(id);
+        const st = this.waters[id];
+        if (!a || !st || st.since === null) return 0;
+        return ((Date.now() - st.since) / 1000) % a.secondsPerItem;
+    }
+
+    /** 筑基之前只能同时钓一处 */
+    waterBusyByOther(id: string): boolean {
+        if (this.realmIndex >= GAME_CONFIG.forestMultiChopRealmIndex) return false;
+        for (const a of WATER_AREAS) {
+            if (a.id === id) continue;
+            if (this.waterFishing(a.id)) return true;
+        }
+        return false;
+    }
+
+    /** 抛竿：扣灵力、重置本轮计数；已在钓或未解锁返回 false */
+    startWater(id: string): boolean {
+        if (!this.waterUnlocked(id) || this.waterFishing(id)) return false;
+        if (this.waterBusyByOther(id)) return false;
+        if (!this.spendStamina(GAME_CONFIG.forestStartStamina)) return false;
+        const st = this.waters[id];
+        if (st) {
+            st.since = Date.now();
+            st.round = 0;
+        }
+        this.save();
+        return true;
+    }
+
+    /** 收竿：先把已钓到的入账，再结束这一轮 */
+    stopWater(id: string) {
+        const st = this.waters[id];
+        if (!st || st.since === null) return;
+        this.settleWater(id);
         st.since = null;
         this.save();
     }
@@ -711,6 +839,7 @@ class PlayerState {
             crops: { ...this.crops },
             offlineAutoHarvest: this.offlineAutoHarvest,
             forests: { ...this.forests },
+            waters: { ...this.waters },
             items: { ...this.items },
         };
         try {
@@ -743,6 +872,18 @@ class PlayerState {
                     };
                 }
                 this.forests = next;
+            }
+            if (d.waters && typeof d.waters === 'object') {
+                const nextW: Record<string, { since: number | null; round: number }> = {};
+                for (const k of Object.keys(d.waters)) {
+                    const v = d.waters[k];
+                    if (!v || typeof v !== 'object') continue;
+                    nextW[k] = {
+                        since: typeof v.since === 'number' ? v.since : null,
+                        round: typeof v.round === 'number' && v.round > 0 ? Math.floor(v.round) : 0,
+                    };
+                }
+                this.waters = nextW;
             }
             if (d.items && typeof d.items === 'object') {
                 const next: Record<string, number> = {};
@@ -848,6 +989,7 @@ class PlayerState {
 
         this.ensureTrailingLockedField();
         this.ensureForests();
+        this.ensureWaters();
 
         // 调试：固定成随时可突破的状态
         this.applyBreakTestState();

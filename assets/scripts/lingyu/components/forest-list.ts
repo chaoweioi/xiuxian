@@ -10,6 +10,7 @@ import {
     Label, tween, Tween, UIOpacity,
 } from 'cc';
 import { colorOf, withAlpha } from '../../shared/constants/game-colors';
+import { fs } from '../../shared/constants/game-config';
 import { player } from '../../shared/services/player-state';
 import { FOREST_AREAS, ForestAreaDef } from '../../shared/constants/forest-areas';
 import { AddLabelFn, ToastFn } from '../types/lingyu-types';
@@ -31,6 +32,20 @@ const BTN_H = 60;
 const BAR_H = 14;
 const MID_GAP = 12;
 const AXE_SIZE = 44;
+/** 「掉落：」前面那个小图标的边长 */
+const DROP_ICON = 20;
+/** 「稀有掉落」小条宽度：放得下最长的「稀有掉落：太阴洗髓水」 */
+const CRIT_CHIP_W = 136;
+/** 「掉落名」右沿到稀有 chip 左沿的空隙 */
+const CRIT_GAP = 20;
+
+/** 粗估一行文字的宽度：中文按字号算，ASCII 按 0.55 字号算（够放 chip，不必等 Label 排完版） */
+function textWidth(text: string, size: number): number {
+    let w = 0;
+    for (const ch of text) w += ch.charCodeAt(0) > 255 ? size : size * 0.55;
+    return w;
+}
+
 
 interface RowView {
     def: ForestAreaDef;
@@ -156,7 +171,13 @@ export class ForestList {
             dSp.sizeMode = Sprite.SizeMode.CUSTOM;
             dSp.trim = true;
             loadPlantFrame(this.assets, drop.plant, (frame) => {
-                if (frame && dSp.isValid) dSp.spriteFrame = frame;
+                if (!frame || !dSp.isValid) return;
+                dSp.spriteFrame = frame;
+                const r = frame.rect;
+                if (r.width > 0 && r.height > 0) {
+                    const k = Math.min(DROP_ICON / r.width, DROP_ICON / r.height);
+                    dropIcon.getComponent(UITransform)!.setContentSize(r.width * k, r.height * k);
+                }
             });
         } else if (drop && drop.icon) {
             const dSp = dropIcon.addComponent(Sprite);
@@ -173,7 +194,8 @@ export class ForestList {
             dg.fill();
         }
 
-        this.host.addLabel(row, def.dropName, 12, withAlpha(colorOf('ink'), 170), dropX + 68, -44, 0, 0.5);
+        const dropNameX = dropX + 68;
+        this.host.addLabel(row, def.dropName, 12, withAlpha(colorOf('ink'), 170), dropNameX, -44, 0, 0.5);
 
         // 进度条：整条画满一次，之后只改 scale.x
         const barY = -66;
@@ -203,8 +225,9 @@ export class ForestList {
 
         const subText = this.host.addLabel(row, '', 12, withAlpha(colorOf('ink'), 165), midLeft, -88, 0, 0.5);
 
-        // 稀有掉落：跟在累计后面，点了弹一个浮动小提示
-        this.buildCritChip(row, def, midLeft + midW - 101, -88);
+        // 稀有掉落：紧跟在掉落名右侧（固定 20px 空隙），点了弹一个浮动小提示
+        const chipX = dropNameX + textWidth(def.dropName, fs(12)) + CRIT_GAP + CRIT_CHIP_W / 2;
+        this.buildCritChip(row, def, chipX, -44);
 
 
         // 右侧按钮
@@ -241,6 +264,12 @@ export class ForestList {
         loadPlantFrame(this.assets, art, (frame) => {
             if (!frame || !tree.isValid) return;
             sp.spriteFrame = frame;
+            // 按裁剪后的真实长宽比缩进 80×80，别拉成正方形
+            const r = frame.rect;
+            if (r.width > 0 && r.height > 0) {
+                const k = Math.min(ICON / r.width, ICON / r.height);
+                tree.getComponent(UITransform)!.setContentSize(r.width * k, r.height * k);
+            }
             tree.active = true;
             if (placeholder.isValid) placeholder.active = false;
         });
@@ -248,7 +277,7 @@ export class ForestList {
 
     /** 「稀有掉落：X」小条目：点它用小提示报当前掉落几率 */
     private buildCritChip(parent: Node, def: ForestAreaDef, x: number, y: number) {
-        const w = 118;
+        const w = CRIT_CHIP_W;
         const chip = new Node('rareChip');
         chip.layer = Layers.Enum.UI_2D;
         chip.addComponent(UITransform).setContentSize(w, 26);
@@ -260,8 +289,9 @@ export class ForestList {
         hit.roundRect(-w / 2, -13, w, 26, 13);
         hit.fill();
 
+        // 名字长短不一，右对齐到条内，避免长名（太阴洗髓水）顶出底色
         this.host.addLabel(chip, `稀有掉落：${def.rareName}`, 10,
-            withAlpha(colorOf('breakGold'), 225), -w / 2 + 8, 0, 0, 0.5, true);
+            withAlpha(colorOf('breakGold'), 225), w / 2 - 8, 0, 1, 0.5, true);
 
         chip.on(Node.EventType.TOUCH_END, () => {
             const rowNode = parent;
@@ -363,7 +393,8 @@ export class ForestList {
         } else row.barText.string = '点击右侧开始';
 
         // 本轮收获
-        row.subText.string = `本轮已砍伐：${round} ${row.def.dropName}　上限 ${cap}`;
+        // 本轮收获：未解锁时不显示（进度条内已有「尚未解锁」）
+        row.subText.string = unlocked ? `本轮已砍伐：${round} ${row.def.dropName}　上限 ${cap}` : '';
 
         // 按钮：境界不足 / 开始砍伐 / 停止
         let text = '';
