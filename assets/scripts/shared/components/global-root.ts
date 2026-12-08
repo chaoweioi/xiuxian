@@ -15,6 +15,8 @@ const { ccclass } = _decorator;
 @ccclass('GlobalRoot')
 export class GlobalRoot extends Component {
     private bg: Node | null = null;
+    /** 青木林结算的节流计时 */
+    private forestTimer = 0;
 
     onLoad() {
         const scene = director.getScene();
@@ -42,6 +44,18 @@ export class GlobalRoot extends Component {
     /** 切后台：保存进度 */
     private onHide() {
         player.save();
+    }
+
+    /**
+     * 青木林产出与当前在哪个页面无关：切到仙府等页面时灵域页不再 update，
+     * 所以把结算放到这个常驻节点上（0.25 秒一次，和任务卡的刷新节奏对齐）。
+     */
+    update(dt: number) {
+        this.forestTimer += dt;
+        if (this.forestTimer < 0.25) return;
+        this.forestTimer = 0;
+        player.settleForests();
+        player.settleWaters();
     }
 
     private buildBackground() {

@@ -9,6 +9,8 @@ import { DialogButton, AddLabelFn } from '../types/lingyu-types';
 import { buildTabs as buildTabBar, applyTabState, buildPlaceholder } from './tab-bar';
 import { FieldGrid, HarvestFly } from './field-grid';
 import { ForestList } from './forest-list';
+import { WaterList } from './water-list';
+import { showPondDialog } from './pond-dialog';
 import { TopHud } from '../../shared/components/top-hud';
 import { StaminaBar } from './stamina-bar';
 import { showBagPanel } from './bag-panel';
@@ -68,6 +70,7 @@ export class LingyuPanel extends Component {
     private stamina!: StaminaBar;
     private grid!: FieldGrid;
     private forest!: ForestList;
+    private water!: WaterList;
 
     /** 一键收获按钮的绘制对象：随「有没有成熟作物」切换金 / 灰 */
     private harvestAllG: Graphics | null = null;
@@ -75,6 +78,12 @@ export class LingyuPanel extends Component {
     private harvestAllReady = false;
     /** 一键收获按钮节点（只有百草园显示） */
     private harvestAllBtn: Node | null = null;
+    /** 碧水潭右下角的快捷抛竿/收竿（与一键收获同款样式，只在碧水潭显示） */
+    private waterCastBtn: Node | null = null;
+    /** 抛竿弹窗（开着时防止重复打开） */
+    private pondDialog: Node | null = null;
+    private waterCastG: Graphics | null = null;
+    private waterCastLabel: Label | null = null;
     /** 离线自动收获开关（筑基期后才显示） */
     private autoHarvestBtn: Node | null = null;
     /** 左下角的背包入口：收获的作物统一飞向它 */
@@ -102,6 +111,7 @@ export class LingyuPanel extends Component {
     update(dt: number) {
         // 青木林进度条要逐帧匀速推进，不能等 0.25 秒一跳
         if (this.tabIndex === 1) this.forest.tick();
+        if (this.tabIndex === 2) this.water.tick();
 
         this.refreshTimer += dt;
         if (this.refreshTimer >= 0.25) {
@@ -109,6 +119,7 @@ export class LingyuPanel extends Component {
             this.stamina.refresh();
             this.grid.refreshCrops();
             this.forest.refresh();
+            this.water.refresh();
             if (this.bagRefresh) this.bagRefresh();
             this.refreshHarvestAllState();
             this.refreshAutoHarvestVisibility();
@@ -143,10 +154,16 @@ export class LingyuPanel extends Component {
             addLabel: this.addLabelFn,
             toast: (text) => this.toast(text),
         });
+        this.water = new WaterList({
+            viewW: this.viewW,
+            addLabel: this.addLabelFn,
+            toast: (text) => this.toast(text),
+        });
         this.buildTabs();
         this.buildScrollView();
         this.buildStaminaBar();
         this.buildHarvestAll();
+        this.buildWaterCast();
         this.buildAutoHarvestToggle();
         this.buildBagButton();
     }
@@ -239,6 +256,38 @@ export class LingyuPanel extends Component {
         g.roundRect(-w / 2, -h / 2, w, h, h / 2);
         g.stroke();
         label.color = on ? colorOf('ink') : withAlpha(colorOf('ink'), 185);
+    }
+
+    // ---------------------------------------------------------------- 碧水潭快捷按钮
+
+    /** 碧水潭右下角：与「一键收获」同款同位的「抛竿」按钮（行为待定，先只摆着） */
+    private buildWaterCast() {
+        const bw = HARVEST_ALL_W;
+        const bh = HARVEST_BTN_H;
+        const btn = new Node('waterCast');
+        btn.layer = Layers.Enum.UI_2D;
+        btn.addComponent(UITransform).setContentSize(bw, bh);
+        this.node.addChild(btn);
+        btn.setPosition(this.viewW / 2 - bw / 2, this.stamY + STAM_H / 2 + HARVEST_BTN_OFFSET_Y, 0);
+
+        const g = btn.addComponent(Graphics);
+        const label = this.addLabelFn(btn, '抛竿', 18, colorOf('ink'), 0, 0, 0.5, 0.5, true);
+        this.waterCastG = g;
+        this.waterCastLabel = label;
+        this.waterCastBtn = btn;
+        this.paintPill(g, label, bw, bh, true);
+        btn.active = this.tabIndex === 2;
+
+        btn.on(Node.EventType.TOUCH_END, () => this.openPondDialog());
+    }
+
+    /** 抛竿弹窗：水潭背景 + 收杆关闭；开着的时候不重复弹 */
+    private openPondDialog() {
+        if (this.pondDialog && this.pondDialog.isValid) return;
+        this.pondDialog = showPondDialog(
+            { page: this.node, viewW: this.viewW, addLabel: this.addLabelFn },
+            () => { this.pondDialog = null; },
+        );
     }
 
     /** 「一键收获」左边的「离线·自动收获」开关：开启后离线期间成熟的作物进游戏时直接入账 */
@@ -404,6 +453,7 @@ export class LingyuPanel extends Component {
         let h = 0;
         if (index === 0) h = this.grid.build(panel);
         else if (index === 1) h = this.forest.build(panel);
+        else if (index === 2) h = this.water.build(panel);
         else h = buildPlaceholder({ viewW: this.viewW, addLabel: this.addLabelFn }, panel, index);
 
         pt.setContentSize(this.viewW, h);
@@ -449,9 +499,12 @@ export class LingyuPanel extends Component {
             this.content.setPosition(0, this.baseTopY, 0);
         }
         if (this.scrollView) this.scrollView.scrollToTop(0);
-        // 一键收获只属于百草园
+        // 一键收获只属于百草园，快捷抛竿只属于碧水潭
         if (this.harvestAllBtn && this.harvestAllBtn.isValid) {
             this.harvestAllBtn.active = index === 0;
+        }
+        if (this.waterCastBtn && this.waterCastBtn.isValid) {
+            this.waterCastBtn.active = index === 2;
         }
     }
 
