@@ -2,18 +2,17 @@
  * 灵域页：碧水潭（垂钓列表）
  *
  * 布局与青木林一致：一行一种水产（九种见 `water-areas.ts`），左侧「水」字占位图标、
- * 中间标题/产出/进度条/本轮钓获、右 120×60 按钮（境界不足 / 抛竿 / 收杆）。
+ * 中间标题 / 稀有掉落 / 进度条 / 本轮钓获，右 120×60 按钮（境界不足 / 抛竿 / 收杆）。
  * 目前是「抛竿后按节奏自动上鱼」，还没有文档里的浮漂等待与收杆 QTE。
  */
 import {
     Node, UITransform, Graphics, Layers, Color, Label, Sprite, UIOpacity, tween,
 } from 'cc';
 import { colorOf, withAlpha } from '../../shared/constants/game-colors';
-import { fs } from '../../shared/constants/game-config';
 import { player } from '../../shared/services/player-state';
 import { WATER_AREAS, WaterAreaDef } from '../../shared/constants/water-areas';
 import { AddLabelFn, ToastFn } from '../types/lingyu-types';
-import { itemById } from '../../shared/constants/items';
+import { rateText } from '../../shared/utils/format';
 import { loadPlantFrame, PlantAssetHost } from './plant-assets';
 
 export interface WaterListHost {
@@ -30,20 +29,8 @@ const BTN_W = 120;
 const BTN_H = 60;
 const BAR_H = 14;
 const MID_GAP = 12;
-/** 「钓获：」前面那个小图标的边长 */
-const DROP_ICON = 20;
-/** 「稀有掉落」小条宽度：放得下最长的「稀有掉落：太阴洗髓水」 */
+/** 「稀有掉落」小条宽度：放得下最长的「稀有掉落：太阴洗髓水」（左沿与信息区起点对齐） */
 const CRIT_CHIP_W = 136;
-/** 「钓获名」右沿到稀有 chip 左沿的空隙 */
-const CRIT_GAP = 20;
-
-/** 粗估一行文字的宽度：中文按字号算，ASCII 按 0.55 字号算（够放 chip，不必等 Label 排完版） */
-function textWidth(text: string, size: number): number {
-    let w = 0;
-    for (const ch of text) w += ch.charCodeAt(0) > 255 ? size : size * 0.55;
-    return w;
-}
-
 
 interface RowView {
     def: WaterAreaDef;
@@ -139,38 +126,8 @@ export class WaterList {
         this.host.addLabel(row, `${def.name}（${def.realmName}） · ${def.fishName}`,
             15, colorOf('ink'), midLeft, -22, 0, 0.5, true);
 
-        // 钓获：单独占一行（钓上来就是这条鱼本身）
-        const dropX = midLeft;
-        this.host.addLabel(row, '钓获：', 12, withAlpha(colorOf('ink'), 150), dropX, -44, 0, 0.5);
-        const dropIcon = new Node('dropIcon');
-        dropIcon.layer = Layers.Enum.UI_2D;
-        dropIcon.addComponent(UITransform).setContentSize(20, 20);
-        row.addChild(dropIcon);
-        dropIcon.setPosition(dropX + 50, -44, 0);
-        const drop = itemById(def.dropItemId);
-        if (drop && drop.plant) {
-            const dSp = dropIcon.addComponent(Sprite);
-            dSp.sizeMode = Sprite.SizeMode.CUSTOM;
-            dSp.trim = true;
-            loadPlantFrame(this.assets, drop.plant, (frame) => {
-                if (!frame || !dSp.isValid) return;
-                dSp.spriteFrame = frame;
-                const r = frame.rect;
-                if (r.width > 0 && r.height > 0) {
-                    const k = Math.min(DROP_ICON / r.width, DROP_ICON / r.height);
-                    dropIcon.getComponent(UITransform)!.setContentSize(r.width * k, r.height * k);
-                }
-            });
-        } else {
-            // 没图就退回物品自己的占位色
-            const dg = dropIcon.addComponent(Graphics);
-            dg.fillColor = withAlpha(colorOf(drop && drop.colorKey ? drop.colorKey : 'wood'), 235);
-            dg.circle(0, 0, 9);
-            dg.fill();
-        }
-
-        const dropNameX = dropX + 68;
-        this.host.addLabel(row, def.dropName, 12, withAlpha(colorOf('ink'), 170), dropNameX, -44, 0, 0.5);
+        // 稀有掉落：占原来「钓获」那一行，左沿与上面的地名对齐
+        this.buildRareChip(row, def, midLeft + CRIT_CHIP_W / 2, -44);
 
         // 进度条：整条画满一次，之后只改 scale.x
         const barY = -66;
@@ -199,10 +156,6 @@ export class WaterList {
         const barText = this.host.addLabel(row, '', 10, colorOf('ink'), midLeft + midW / 2, barY, 0.5, 0.5, true);
 
         const subText = this.host.addLabel(row, '', 12, withAlpha(colorOf('ink'), 165), midLeft, -88, 0, 0.5);
-
-        // 稀有掉落：紧跟在钓获名右侧（固定 20px 空隙）
-        const chipX = dropNameX + textWidth(def.dropName, fs(12)) + CRIT_GAP + CRIT_CHIP_W / 2;
-        this.buildRareChip(row, def, chipX, -44);
 
         // 右侧按钮
         const btnX = rowW / 2 - PAD - BTN_W / 2;
@@ -263,14 +216,14 @@ export class WaterList {
         hit.roundRect(-w / 2, -13, w, 26, 13);
         hit.fill();
 
-        // 名字长短不一，右对齐到条内，避免长名（太阴洗髓水）顶出底色
+        // 左对齐到小条左沿：左沿 = midLeft，与上方「水域（境界） · 鱼种」的起点严格对齐
         this.host.addLabel(chip, `稀有掉落：${def.rareName}`, 10,
-            withAlpha(colorOf('breakGold'), 225), w / 2 - 8, 0, 1, 0.5, true);
+            withAlpha(colorOf('breakGold'), 225), -w / 2, 0, 0, 0.5, true);
 
         chip.on(Node.EventType.TOUCH_END, () => {
             const root = parent.parent || parent;
             this.showTip(root, parent.position.x + x, parent.position.y + y + 40,
-                `掉落几率：${Math.round(def.critRate * 100)}%`);
+                `掉落几率：${rateText(def.critRate)}`);
         });
     }
 

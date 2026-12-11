@@ -16,6 +16,7 @@ import { FOREST_AREAS, ForestAreaDef } from '../../shared/constants/forest-areas
 import { AddLabelFn, ToastFn } from '../types/lingyu-types';
 import { loadPlantFrame, PlantAssetHost } from './plant-assets';
 import { itemById } from '../../shared/constants/items';
+import { rateText } from '../../shared/utils/format';
 
 export interface ForestListHost {
     viewW: number;
@@ -298,7 +299,7 @@ export class ForestList {
             const root = rowNode.parent || rowNode;
             // 挂在列表根节点上，保证浮在其它行之上；位置换算成根节点坐标
             this.showTip(root, rowNode.position.x + x, rowNode.position.y + y + 40,
-                `掉落几率：${Math.round(def.critRate * 100)}%`);
+                `掉落几率：${rateText(def.critRate)}`);
         });
     }
 

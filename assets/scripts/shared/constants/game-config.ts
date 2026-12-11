@@ -28,6 +28,16 @@ export const GAME_CONFIG = {
     fontScale: 1.25,
     /** 头像序列帧帧率（帧/秒）；素材命名是 0.5 秒一帧，即 2fps */
     avatarFps: 10,
+    /** 碧水潭「挥竿一试」：抛竿后到咬钩的等待时长区间（秒），随机取一个 */
+    pondWaitMinSec: 3,
+    pondWaitMaxSec: 6,
+    /** 咬钩后给玩家点击提竿的判定窗口（秒），超时就算脱钩 */
+    pondJudgeSec: 1.5,
+    /** 等待阶段的水波帧率；咬钩阶段 = 这个值 × pondRippleBiteMultiplier（水波明显变急） */
+    pondRippleFps: 15,
+    pondRippleBiteMultiplier: 2,
+    /** 钓到后鱼图在弹窗正中展示多久（秒），展示完才飞进背包 */
+    pondShowcaseSec: 1.5,
 
     /** 挂机收益封顶时长（小时） */
     idleCapHours: 8,

@@ -4,19 +4,25 @@ import {
 } from 'cc';
 import { colorOf, withAlpha } from '../../shared/constants/game-colors';
 import { fs } from '../../shared/constants/game-config';
-import { TABS, VIEW_INSET, TAB_H, STAM_H, STAM_GAP, BAG_BTN_W } from '../constants/lingyu-layout';
+import {
+    TABS, VIEW_INSET, TAB_H, STAM_H, STAM_GAP, BAG_BTN_W,
+    DANFANG_BG_ZOOM, DANFANG_FURNACE_X, DANFANG_FURNACE_BOTTOM, DANFANG_FURNACE_SIZE,
+} from '../constants/lingyu-layout';
 import { DialogButton, AddLabelFn } from '../types/lingyu-types';
 import { buildTabs as buildTabBar, applyTabState, buildPlaceholder } from './tab-bar';
 import { FieldGrid, HarvestFly } from './field-grid';
 import { ForestList } from './forest-list';
 import { WaterList } from './water-list';
 import { showPondDialog } from './pond-dialog';
+import { preloadPondRipple } from './ripple-fx';
 import { TopHud } from '../../shared/components/top-hud';
 import { StaminaBar } from './stamina-bar';
 import { showBagPanel } from './bag-panel';
+import { DanfangList } from './danfang-list';
 import { attachOverlay } from './overlay';
 import { BagCategory } from '../../shared/constants/items';
 import { player } from '../../shared/services/player-state';
+import { loadBundleFrame } from '../../shared/services/bundle-frames';
 
 const { ccclass } = _decorator;
 
@@ -35,7 +41,7 @@ const BAG_CATEGORY_OF_TAB: Record<string, BagCategory> = {
     百草园: '灵药',
     青木林: '灵木',
     碧水潭: '水产',
-    仙膳坊: '灵食',
+    丹房: '灵食',
     灵脉矿洞: '灵矿',
     万兽栏: '灵兽',
 };
@@ -55,6 +61,8 @@ export class LingyuPanel extends Component {
     private viewBottom = 0;
     private content: Node | null = null;
     private contentH = 0;
+    /** 丹房整层：不在外层 ScrollView 里，切 Tab 时靠 active 显隐 */
+    private danfangLayer: Node | null = null;
 
     private tabIndex = 0;
     private tabLabels: Label[] = [];
@@ -161,6 +169,7 @@ export class LingyuPanel extends Component {
         });
         this.buildTabs();
         this.buildScrollView();
+        this.buildDanfangLayer();
         this.buildStaminaBar();
         this.buildHarvestAll();
         this.buildWaterCast();
@@ -271,7 +280,7 @@ export class LingyuPanel extends Component {
         btn.setPosition(this.viewW / 2 - bw / 2, this.stamY + STAM_H / 2 + HARVEST_BTN_OFFSET_Y, 0);
 
         const g = btn.addComponent(Graphics);
-        const label = this.addLabelFn(btn, '抛竿', 18, colorOf('ink'), 0, 0, 0.5, 0.5, true);
+        const label = this.addLabelFn(btn, '挥竿一试', 18, colorOf('ink'), 0, 0, 0.5, 0.5, true);
         this.waterCastG = g;
         this.waterCastLabel = label;
         this.waterCastBtn = btn;
@@ -285,7 +294,13 @@ export class LingyuPanel extends Component {
     private openPondDialog() {
         if (this.pondDialog && this.pondDialog.isValid) return;
         this.pondDialog = showPondDialog(
-            { page: this.node, viewW: this.viewW, addLabel: this.addLabelFn },
+            {
+                page: this.node,
+                viewW: this.viewW,
+                addLabel: this.addLabelFn,
+                // 钓到的鱼要飞向左下角背包，落点交给弹窗换算
+                bagWorldPos: () => (this.bagBtn && this.bagBtn.isValid ? this.bagBtn.worldPosition.clone() : null),
+            },
             () => { this.pondDialog = null; },
         );
     }
@@ -454,11 +469,106 @@ export class LingyuPanel extends Component {
         if (index === 0) h = this.grid.build(panel);
         else if (index === 1) h = this.forest.build(panel);
         else if (index === 2) h = this.water.build(panel);
-        else h = buildPlaceholder({ viewW: this.viewW, addLabel: this.addLabelFn }, panel, index);
+        // index === 3（丹房）不走这里：整层由 buildDanfangLayer() 直接挂在页面上，面板留空
+        else if (index > 3) h = buildPlaceholder({ viewW: this.viewW, addLabel: this.addLabelFn }, panel, index);
 
         pt.setContentSize(this.viewW, h);
         this.panelHeights[index] = h;
         return panel;
+    }
+
+    /**
+     * 丹房整层：（房间背景 + 炼丹炉 + 丹方列表）。
+     *
+     * 直接挂在页面上、**不进外层 ScrollView**：丹房本来就不需要整页滚动，
+     * 列表又自带滚动窗口，嵌两层 Mask 容易出现「内容溢出滚动区」的问题。
+     * 背景按「cover + 底部对齐」，底边固定，多出来的从上方/左右溢出，由这一层自己的 Mask 裁。
+     */
+    private buildDanfangLayer() {
+        const boxW = this.viewW;
+        const boxH = this.viewH;
+
+        const layer = new Node('danfangLayer');
+        layer.layer = Layers.Enum.UI_2D;
+        layer.addComponent(UITransform).setContentSize(boxW, boxH);
+        const mask = layer.addComponent(Mask);
+        mask.type = Mask.Type.GRAPHICS_RECT;
+        this.node.addChild(layer);
+        layer.setPosition(0, (this.viewTop + this.viewBottom) / 2, 0);
+        layer.active = false;
+        this.danfangLayer = layer;
+
+        // 图还没导入（缺 .meta）时先显示一块浅底，免得整块空白看不出是没加载
+        const fallback = new Node('danfangFallback');
+        fallback.layer = Layers.Enum.UI_2D;
+        const ft = fallback.addComponent(UITransform);
+        ft.setAnchorPoint(0.5, 1);
+        ft.setContentSize(boxW, boxH);
+        layer.addChild(fallback);
+        fallback.setPosition(0, boxH / 2, 0);
+        const fg = fallback.addComponent(Graphics);
+        fg.fillColor = withAlpha(colorOf('statBg'), 250);
+        fg.roundRect(-boxW / 2, -boxH, boxW, boxH, 24);
+        fg.fill();
+        fg.lineWidth = 1.5;
+        fg.strokeColor = withAlpha(colorOf('ink'), 30);
+        fg.roundRect(-boxW / 2, -boxH, boxW, boxH, 24);
+        fg.stroke();
+        this.addLabelFn(fallback, '炼丹房', 24, withAlpha(colorOf('barFillCyan'), 200), 0, -boxH / 2, 0.5, 0.5, true);
+
+        // 背景节点用「底边中点」锚点，贴在可视区下沿：放多大都只往上/左右溢出
+        const node = new Node('danfangBg');
+        node.layer = Layers.Enum.UI_2D;
+        const t = node.addComponent(UITransform);
+        t.setAnchorPoint(0.5, 0);
+        t.setContentSize(boxW, boxH);
+        layer.addChild(node);
+        node.setPosition(0, -boxH / 2, 0);
+
+        const sp = node.addComponent(Sprite);
+        sp.sizeMode = Sprite.SizeMode.CUSTOM;
+        sp.trim = false;
+
+        loadBundleFrame('炼丹房', (frame) => {
+            if (!frame || !sp.isValid || !node.isValid) return;
+            sp.spriteFrame = frame;
+            if (fallback.isValid) fallback.active = false;
+            const r = frame.rect;
+            if (r.width <= 0 || r.height <= 0) return;
+            // cover：等比放大到两个方向都不小于可视区，底边保持不动，多出的交给 Mask 裁
+            const k = Math.max(boxW / r.width, boxH / r.height) * DANFANG_BG_ZOOM;
+            node.getComponent(UITransform)!.setContentSize(r.width * k, r.height * k);
+        });
+
+        // 炼丹炉：底边定位，离可视区下沿固定高度，任何屏幕都站在同一块地板上（位置见 lingyu-layout.ts）
+        const furnace = new Node('danfangFurnace');
+        furnace.layer = Layers.Enum.UI_2D;
+        const fs2 = furnace.addComponent(UITransform);
+        fs2.setAnchorPoint(0.5, 0);
+        fs2.setContentSize(DANFANG_FURNACE_SIZE, DANFANG_FURNACE_SIZE);
+        layer.addChild(furnace);
+        furnace.setPosition(DANFANG_FURNACE_X, -boxH / 2 + DANFANG_FURNACE_BOTTOM, 0);
+        const fsp = furnace.addComponent(Sprite);
+        fsp.sizeMode = Sprite.SizeMode.CUSTOM;
+        fsp.trim = true;
+        loadBundleFrame('icons/炼丹炉', (frame) => {
+            if (!frame || !fsp.isValid || !furnace.isValid) return;
+            fsp.spriteFrame = frame;
+        });
+
+        // 丹方列表：占这一层最上面一块（高度 330），盖在背景之上
+        const listHost = new Node('danfangListHost');
+        listHost.layer = Layers.Enum.UI_2D;
+        const lht = listHost.addComponent(UITransform);
+        lht.setAnchorPoint(0.5, 1);
+        lht.setContentSize(boxW, 0);
+        layer.addChild(listHost);
+        listHost.setPosition(0, boxH / 2, 0);
+        new DanfangList({
+            viewW: boxW,
+            addLabel: this.addLabelFn,
+            toast: (text) => this.toast(text),
+        }).build(listHost);
     }
 
     /** 田地行数变化后，把面板 / 内容区高度同步到新行数 */
@@ -498,7 +608,14 @@ export class LingyuPanel extends Component {
             this.content.getComponent(UITransform)!.setContentSize(this.viewW, this.contentH);
             this.content.setPosition(0, this.baseTopY, 0);
         }
-        if (this.scrollView) this.scrollView.scrollToTop(0);
+        if (this.scrollView) {
+            // 丹房有自己的整层（含内部滚动列表），外层就不滚也不显示内容
+            this.scrollView.enabled = index !== 3;
+            this.scrollView.scrollToTop(0);
+        }
+        if (this.danfangLayer && this.danfangLayer.isValid) {
+            this.danfangLayer.active = index === 3;
+        }
         // 一键收获只属于百草园，快捷抛竿只属于碧水潭
         if (this.harvestAllBtn && this.harvestAllBtn.isValid) {
             this.harvestAllBtn.active = index === 0;
@@ -506,6 +623,8 @@ export class LingyuPanel extends Component {
         if (this.waterCastBtn && this.waterCastBtn.isValid) {
             this.waterCastBtn.active = index === 2;
         }
+        // 进碧水潭就把抛竿弹窗要用的 20 帧波纹先解码，第一次点「抛竿」不卡
+        if (index === 2) preloadPondRipple();
     }
 
     /** 通用弹窗：全屏遮罩 + 居中卡片 + 横排按钮 */

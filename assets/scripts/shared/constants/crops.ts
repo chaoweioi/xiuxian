@@ -96,7 +96,7 @@ export const CROPS: CropConfig[] = [    {
         itemCategory: '灵药',
         module: '百草园',
         itemType: '材料',
-        description: '百草园种植的基础灵植，可用于仙膳坊烹饪。',
+        description: '百草园种植的基础灵植，可用于丹房炼制。',
 
         seedItemId: 'seed_linggu',
         seedPrice: 10,
@@ -140,7 +140,7 @@ export const CROPS: CropConfig[] = [    {
         itemCategory: '灵药',
         module: '百草园',
         itemType: '材料',
-        description: '百草园种植的清凉灵植，可用于仙膳坊烹饪。',
+        description: '百草园种植的清凉灵植，可用于丹房炼制。',
 
         seedItemId: 'seed_lushui_bohe',
         seedPrice: 16,
@@ -184,7 +184,7 @@ export const CROPS: CropConfig[] = [    {
         itemCategory: '灵药',
         module: '百草园',
         itemType: '材料',
-        description: '百草园种植的根茎类灵植，可用于仙膳坊烹饪。',
+        description: '百草园种植的根茎类灵植，可用于丹房炼制。',
 
         seedItemId: 'seed_lingyu_luobo',
         seedPrice: 20,
@@ -228,7 +228,7 @@ export const CROPS: CropConfig[] = [    {
         itemCategory: '灵药',
         module: '百草园',
         itemType: '材料',
-        description: '百草园种植的赤色灵草，可用于仙膳坊烹饪。',
+        description: '百草园种植的赤色灵草，可用于丹房炼制。',
 
         seedItemId: 'seed_chixia_cao',
         seedPrice: 30,
@@ -272,7 +272,7 @@ export const CROPS: CropConfig[] = [    {
         itemCategory: '灵药',
         module: '百草园',
         itemType: '材料',
-        description: '百草园种植的块茎灵植，可用于仙膳坊烹饪。',
+        description: '百草园种植的块茎灵植，可用于丹房炼制。',
 
         seedItemId: 'seed_shiwen_tudou',
         seedPrice: 40,
@@ -316,7 +316,7 @@ export const CROPS: CropConfig[] = [    {
         itemCategory: '灵药',
         module: '百草园',
         itemType: '材料',
-        description: '百草园种植的高阶灵稻，可用于仙膳坊烹饪。',
+        description: '百草园种植的高阶灵稻，可用于丹房炼制。',
 
         seedItemId: 'seed_yuehua_dao',
         seedPrice: 60,
@@ -360,7 +360,7 @@ export const CROPS: CropConfig[] = [    {
         itemCategory: '灵药',
         module: '百草园',
         itemType: '材料',
-        description: '百草园种植的珍品灵果，可用于仙膳坊烹饪。',
+        description: '百草园种植的珍品灵果，可用于丹房炼制。',
 
         seedItemId: 'seed_huozao',
         seedPrice: 90,
