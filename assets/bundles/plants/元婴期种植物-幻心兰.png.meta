@@ -2,7 +2,7 @@
   "ver": "1.0.27",
   "importer": "image",
   "imported": true,
-  "uuid": "4030c21d-b9ff-4d7f-b1e6-ddb615746d1d",
+  "uuid": "6270914b-1cf0-4c3b-9510-0a481cce28ac",
   "files": [
     ".json",
     ".png"
@@ -10,14 +10,14 @@
   "subMetas": {
     "6c48a": {
       "importer": "texture",
-      "uuid": "4030c21d-b9ff-4d7f-b1e6-ddb615746d1d@6c48a",
-      "displayName": "露水薄荷",
+      "uuid": "6270914b-1cf0-4c3b-9510-0a481cce28ac@6c48a",
+      "displayName": "元婴期种植物-幻心兰",
       "id": "6c48a",
       "name": "texture",
       "userData": {
         "wrapModeS": "clamp-to-edge",
         "wrapModeT": "clamp-to-edge",
-        "imageUuidOrDatabaseUri": "4030c21d-b9ff-4d7f-b1e6-ddb615746d1d",
+        "imageUuidOrDatabaseUri": "6270914b-1cf0-4c3b-9510-0a481cce28ac",
         "isUuid": true,
         "visible": false,
         "minfilter": "linear",
@@ -34,19 +34,19 @@
     },
     "f9941": {
       "importer": "sprite-frame",
-      "uuid": "4030c21d-b9ff-4d7f-b1e6-ddb615746d1d@f9941",
-      "displayName": "露水薄荷",
+      "uuid": "6270914b-1cf0-4c3b-9510-0a481cce28ac@f9941",
+      "displayName": "元婴期种植物-幻心兰",
       "id": "f9941",
       "name": "spriteFrame",
       "userData": {
         "trimThreshold": 1,
         "rotated": false,
         "offsetX": 0,
-        "offsetY": 0,
-        "trimX": 23,
-        "trimY": 31,
-        "width": 466,
-        "height": 450,
+        "offsetY": 0.5,
+        "trimX": 91,
+        "trimY": 61,
+        "width": 330,
+        "height": 389,
         "rawWidth": 512,
         "rawHeight": 512,
         "borderTop": 0,
@@ -60,17 +60,17 @@
         "meshType": 0,
         "vertices": {
           "rawPosition": [
-            -233,
-            -225,
+            -165,
+            -194.5,
             0,
-            233,
-            -225,
+            165,
+            -194.5,
             0,
-            -233,
-            225,
+            -165,
+            194.5,
             0,
-            233,
-            225,
+            165,
+            194.5,
             0
           ],
           "indexes": [
@@ -82,38 +82,38 @@
             3
           ],
           "uv": [
-            23,
-            481,
-            489,
-            481,
-            23,
-            31,
-            489,
-            31
+            91,
+            451,
+            421,
+            451,
+            91,
+            62,
+            421,
+            62
           ],
           "nuv": [
-            0.044921875,
-            0.060546875,
-            0.955078125,
-            0.060546875,
-            0.044921875,
-            0.939453125,
-            0.955078125,
-            0.939453125
+            0.177734375,
+            0.12109375,
+            0.822265625,
+            0.12109375,
+            0.177734375,
+            0.880859375,
+            0.822265625,
+            0.880859375
           ],
           "minPos": [
-            -233,
-            -225,
+            -165,
+            -194.5,
             0
           ],
           "maxPos": [
-            233,
-            225,
+            165,
+            194.5,
             0
           ]
         },
         "isUuid": true,
-        "imageUuidOrDatabaseUri": "4030c21d-b9ff-4d7f-b1e6-ddb615746d1d@6c48a",
+        "imageUuidOrDatabaseUri": "6270914b-1cf0-4c3b-9510-0a481cce28ac@6c48a",
         "atlasUuid": "",
         "trimType": "auto"
       },
@@ -129,6 +129,6 @@
     "type": "sprite-frame",
     "fixAlphaTransparencyArtifacts": false,
     "hasAlpha": true,
-    "redirect": "4030c21d-b9ff-4d7f-b1e6-ddb615746d1d@6c48a"
+    "redirect": "6270914b-1cf0-4c3b-9510-0a481cce28ac@6c48a"
   }
 }

@@ -91,12 +91,22 @@ const TIERS: RealmTier[] = [
 export const REALMS: RealmDef[] = [];
 /** 每级在本大境界内的序号（1 起），给「星星」这类小级展示用 */
 const REALM_SUB: number[] = [];
-for (const t of TIERS) {
+/** 每级属于第几个大境界（0 = 炼气） */
+const REALM_TIER: number[] = [];
+/** 大境界名（按 TIERS 顺序） */
+const TIER_TITLES: string[] = [];
+for (let ti = 0; ti < TIERS.length; ti += 1) {
+    const t = TIERS[ti];
+    TIER_TITLES.push(t.tier);
     for (let i = 0; i < t.names.length; i += 1) {
         REALMS.push({ name: t.names[i], need: t.need[i], staminaMax: t.stamina[i] });
         REALM_SUB.push(i + 1);
+        REALM_TIER.push(ti);
     }
 }
+
+/** 大境界总数（炼气 … 圣境） */
+export const REALM_TIER_COUNT = TIERS.length;
 
 export const DEFAULT_REALM_INDEX = 2;
 
@@ -114,4 +124,16 @@ export function realmSubIndex(index: number): number {
 export function isBigBreak(index: number): boolean {
     if (index >= REALMS.length - 1) return false;
     return REALM_SUB[index + 1] === 1;
+}
+
+/** 该境界属于第几个大境界（0 = 炼气，1 = 筑基 …） */
+export function realmTierIndex(index: number): number {
+    const i = Math.max(0, Math.min(REALM_TIER.length - 1, index));
+    return REALM_TIER[i];
+}
+
+/** 大境界的读法（带「期」），给「需突破至 X」这类文案用 */
+export function realmTierLabel(tier: number): string {
+    const t = TIER_TITLES[Math.max(0, Math.min(TIER_TITLES.length - 1, tier))];
+    return t === '仙界' || t === '圣境' ? t : `${t}期`;
 }

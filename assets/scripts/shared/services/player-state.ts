@@ -1,14 +1,29 @@
 import { sys } from 'cc';
 import { GAME_CONFIG, debugOn } from '../constants/game-config';
-import { REALMS, DEFAULT_REALM_INDEX, realmAt, isBigBreak } from '../constants/realms';
-import { SEEDS } from '../constants/seeds';
-import { cropRipeSec } from '../constants/crops';
+import { REALMS, DEFAULT_REALM_INDEX, realmAt, isBigBreak, realmTierIndex, realmTierLabel, REALM_TIER_COUNT } from '../constants/realms';
+import { cropRipeSec, cropOfSeed, CROPS } from '../constants/crops';
 import { FOREST_AREAS, ForestAreaDef } from '../constants/forest-areas';
 import { WATER_AREAS, WaterAreaDef } from '../constants/water-areas';
+import { breakPillFor, BreakPillDef } from '../constants/breakthrough-pills';
 
 const SAVE_KEY = 'yijianrudao_player_v1';
 /** 存档结构版本：改动默认背包/田地数据时 +1，读档时做一次性迁移 */
-const SAVE_VERSION = 10;
+const SAVE_VERSION = 15;
+
+/** 一次收获产出的一种物品 */
+export interface HarvestGain {
+    /** 物品 id（灵谷是 grain） */
+    id: string;
+    /** 显示名，toast 用 */
+    name: string;
+    count: number;
+}
+
+/** 收一株作物的结果：种子 id + 实际入包的东西 */
+export interface HarvestResult {
+    seedId: string;
+    gains: HarvestGain[];
+}
 
 interface SaveData {
     /** 存档结构版本 */
@@ -45,6 +60,12 @@ interface SaveData {
     forests?: Record<string, { since: number | null; round: number }>;
     /** 碧水潭：水域 id → { since, round } */
     waters?: Record<string, { since: number | null; round: number }>;
+    /** 丹房：正在炼制的丹方名（同时只能炼一种） */
+    craftingId?: string | null;
+    /** 丹房：这一炉的开炉时间戳（算进度用） */
+    craftingStartAt?: number | null;
+    /** 丹房：这一炉实际扣掉的材料（停止炼制时原样退回） */
+    craftingCost?: Array<{ id: string; count: number }>;
     /** 通用材料背包 */
     items?: Record<string, number>;
 }
@@ -79,7 +100,7 @@ class PlayerState {
     stone = 66;
     wood = 150;
     grain = 96;
-    /** 妖丹（突破材料，暂未产出） */
+    /** 妖丹（讨伐玩法产出；已不参与突破，突破改要破境丹） */
     demonCore = 0;
 
     /** 本次挂机起点（毫秒时间戳）；离线时间也算在这里面 */
@@ -95,15 +116,10 @@ class PlayerState {
     /** 灵域·百草园田地：默认 3 块已解锁，末尾始终跟 1 块未解锁 */
     fields: string[] = ['normal', 'normal', 'normal', 'locked'];
 
-    /** 种子背包（id → 数量）；每种作物一颗种子，开局各给几颗 */
+    /** 种子背包（id → 数量）；每种作物一颗种子，开局只给炼气期的两种（开发期会按境界自动补） */
     seeds: Record<string, number> = {
         linggu: 3,
-        lushui_bohe: 3,
-        lingyu_luobo: 3,
-        chixia_cao: 3,
-        shiwen_tudou: 3,
-        yuehua_dao: 3,
-        huozao: 3,
+        qingyu_luobo: 3,
     };
 
     /** 百草园作物：田格下标 → { seed, plantedAt }，阶段按时间现算 */
@@ -113,13 +129,22 @@ class PlayerState {
     offlineAutoHarvest = false;
 
     /** 本次冷启动结算掉的离线收获，等灵域页展示后清空 */
-    private pendingOfflineHarvest: { count: number; grain: number } | null = null;
+    private pendingOfflineHarvest: { count: number; gains: HarvestGain[] } | null = null;
 
     /** 青木林伐木状态：区域 id → { since（本轮起点，null = 停工）, round（本轮已砍到的数量） } */
     forests: Record<string, { since: number | null; round: number }> = {};
 
     /** 碧水潭垂钓状态：水域 id → { since（本轮起点，null = 收竿）, round（本轮已钓到的数量） } */
     waters: Record<string, { since: number | null; round: number }> = {};
+
+    /** 丹房：正在炼制的丹方名（null = 没在炼；同时只允许一种） */
+    craftingId: string | null = null;
+
+    /** 丹房：这一炉的开炉时间戳，配 craftingId 算进度 */
+    craftingStartAt: number | null = null;
+
+    /** 丹房：这一炉实际扣掉的材料清单，停止炼制时原样退回（空 = 没有记录，退不了） */
+    craftingCost: Array<{ id: string; count: number }> = [];
 
     /** 通用材料背包：物品 id → 数量（青木/灵石等货币不放这里，见 itemCount） */
     items: Record<string, number> = {};
@@ -143,6 +168,8 @@ class PlayerState {
         this.load();
         this.syncStamina();
         this.ensureDailyTasks();
+        // 开发期：按当前境界把可种作物的种子补齐（无存档的新档也走这里）
+        this.ensureDevSeeds();
         this.settleOfflineHarvest();
         // 青木林：把离线期间产出的青木补进账
         this.settleForests();
@@ -391,6 +418,35 @@ class PlayerState {
             * Math.pow(GAME_CONFIG.unlockFieldWoodGrowth, steps));
     }
 
+    /** 当前大境界序号（0 = 炼气） */
+    realmTier(): number {
+        return realmTierIndex(this.realmIndex);
+    }
+
+    /** 已解锁的田块数量 */
+    unlockedFieldCount(): number {
+        return this.fields.filter((f) => f !== 'locked').length;
+    }
+
+    /**
+     * 土地解锁上限：初始 3 块，**每突破一个大境界 +1**。
+     * 也就是解锁第 4 块要先到筑基期，第 5 块要到金丹期…
+     */
+    fieldUnlockLimit(): number {
+        return 3 + this.realmTier();
+    }
+
+    /** 现在还能不能解锁新土地（木材另算） */
+    canUnlockField(): boolean {
+        return this.unlockedFieldCount() < this.fieldUnlockLimit();
+    }
+
+    /** 被境界卡住时的提示文案：需要突破到哪个大境界 */
+    fieldUnlockRequirement(): string {
+        const next = Math.min(this.realmTier() + 1, REALM_TIER_COUNT - 1);
+        return `需突破至${realmTierLabel(next)}`;
+    }
+
     /** 读档兜底：数组不能为空，且末尾必须留一块未解锁 */
     private ensureTrailingLockedField() {
         if (this.fields.length === 0) {
@@ -398,6 +454,21 @@ class PlayerState {
             return;
         }
         if (this.fields[this.fields.length - 1] !== 'locked') this.fields.push('locked');
+    }
+
+    /**
+     * 开发期兜底：把「当前大境界及以下」可种的作物种子补到至少 3 颗，
+     * 免得新档背包空着没法试种。只在 devNoCost 打开时生效；
+     * 播种不扣种子同样走 devNoCost（见 plantCrop 的 noCost 分支）。
+     */
+    private ensureDevSeeds() {
+        if (!debugOn(GAME_CONFIG.devNoCost)) return;
+        const tier = realmTierIndex(this.realmIndex);
+        for (const c of CROPS) {
+            if (c.unlockRealmTier > tier) continue;
+            const seedId = c.cropId.replace(/^crop_/, '');
+            if ((this.seeds[seedId] || 0) < 3) this.seeds[seedId] = 3;
+        }
     }
 
     /** 某一格上的作物数据 */
@@ -425,13 +496,45 @@ class PlayerState {
         return true;
     }
 
-    /** 收走一格作物，返回种子 id（没有则 null） */
-    harvestCrop(i: number): string | null {
+    /** 收走一格作物：按作物配置产出物品 + 掷种子掉落，返回入包结果（没有则 null） */
+    harvestCrop(i: number): HarvestResult | null {
         const c = this.crops[String(i)];
         if (!c) return null;
         delete this.crops[String(i)];
+        const gains = this.rollHarvest(c.seed);
         this.save();
-        return c.seed;
+        return { seedId: c.seed, gains };
+    }
+
+    /** 按种子 id 结算一份产出（在线收、一键收、离线收共用一套规则） */
+    private rollHarvest(seedId: string): HarvestGain[] {
+        const cfg = cropOfSeed(seedId);
+        if (!cfg) return [];
+
+        const lo = Math.max(0, cfg.outputMin);
+        const hi = Math.max(lo, cfg.outputMax);
+        const n = lo + Math.floor(Math.random() * (hi - lo + 1));
+        const gains: HarvestGain[] = [];
+        if (n > 0) {
+            this.addItem(cfg.outputItemId, n);
+            gains.push({ id: cfg.outputItemId, name: cfg.cropName, count: n });
+        }
+        // 种子掉回背包（数量进 seeds，不进材料背包）
+        if (cfg.dropSeed && Math.random() < cfg.seedDropRate) {
+            this.seeds[seedId] = (this.seeds[seedId] || 0) + 1;
+        }
+        return gains;
+    }
+
+    /** 把多份产出按物品 id 合并成一张汇总（离线收获 / 一键收获用） */
+    mergeGains(list: HarvestGain[]): HarvestGain[] {
+        const out: HarvestGain[] = [];
+        for (const g of list) {
+            const hit = out.find((x) => x.id === g.id);
+            if (hit) hit.count += g.count;
+            else out.push({ id: g.id, name: g.name, count: g.count });
+        }
+        return out;
     }
 
     /** 一株作物从种下到成熟要几秒（与 crop-view 的阶段判定同源） */
@@ -458,22 +561,22 @@ class PlayerState {
 
         const now = Date.now();
         let count = 0;
+        const all: HarvestGain[] = [];
         for (const key of Object.keys(this.crops)) {
             const c = this.crops[key];
             if (!c || now - c.plantedAt < this.ripeAfterSec(c.seed) * 1000) continue;
             delete this.crops[key];
             count += 1;
+            all.push(...this.rollHarvest(c.seed));
         }
         if (count === 0) return;
 
-        const grain = count * GAME_CONFIG.cropHarvestGrain;
-        this.grain += grain;
-        this.pendingOfflineHarvest = { count, grain };
+        this.pendingOfflineHarvest = { count, gains: this.mergeGains(all) };
         this.save();
     }
 
     /** 取走离线收获的提示数据（取一次就清空，避免每次进灵域都弹） */
-    takeOfflineHarvest(): { count: number; grain: number } | null {
+    takeOfflineHarvest(): { count: number; gains: HarvestGain[] } | null {
         const r = this.pendingOfflineHarvest;
         this.pendingOfflineHarvest = null;
         return r;
@@ -527,9 +630,40 @@ class PlayerState {
         if (amount <= 0) return;
         if (id === 'wood') this.wood += amount;
         else if (id === 'stone') this.stone += amount;
-        else if (id === 'grain') this.grain += amount;
+        else if (id === 'grain' || id === 'linggu') this.grain += amount;
         else if (id === 'demonCore') this.demonCore += amount;
         else this.items[id] = (this.items[id] || 0) + amount;
+    }
+
+    /** 扣物品（内部用，不管够不够）：货币类扣玩家字段，其余扣材料背包 */
+    private removeItem(id: string, amount: number) {
+        if (amount <= 0) return;
+        if (id === 'wood') this.wood = Math.max(0, this.wood - amount);
+        else if (id === 'stone') this.stone = Math.max(0, this.stone - amount);
+        else if (id === 'grain' || id === 'linggu') this.grain = Math.max(0, this.grain - amount);
+        else if (id === 'demonCore') this.demonCore = Math.max(0, this.demonCore - amount);
+        else {
+            const left = (this.items[id] || 0) - amount;
+            if (left > 0) this.items[id] = left;
+            else delete this.items[id];
+        }
+    }
+
+    /**
+     * 一次性扣一批材料（炼丹这类「够才扣、不够一个都不扣」的场景）：
+     * 先全部校验再统一扣，返回是否成功。**不看 devNoCost**，是实打实的消耗。
+     */
+    spendItems(list: Array<{ id: string; count: number }>): boolean {
+        for (const it of list) {
+            if (!it.id || it.count <= 0) continue;
+            if (this.itemCount(it.id) < it.count) return false;
+        }
+        for (const it of list) {
+            if (!it.id || it.count <= 0) continue;
+            this.removeItem(it.id, it.count);
+        }
+        this.save();
+        return true;
     }
 
     /**
@@ -596,11 +730,10 @@ class PlayerState {
     }
 
     /**
-     * 筑基之前只能同时砍一处：除自己以外还有别的区域在砍才返回 true。
-     * 砍满会自动停工，所以不存在「满了还占名额」的情况。
+     * 同一时间只能砍一棵：除自己以外还有别处正在砍就返回 true。
+     * （以前筑基期后允许多处同时砍，现在不论境界都只允许一处；砍满自动停工，不会占名额）
      */
     forestBusyByOther(id: string): boolean {
-        if (this.realmIndex >= GAME_CONFIG.forestMultiChopRealmIndex) return false;
         for (const a of FOREST_AREAS) {
             if (a.id === id) continue;
             if (this.forestChopping(a.id)) return true;
@@ -715,9 +848,8 @@ class PlayerState {
         return ((Date.now() - st.since) / 1000) % a.secondsPerItem;
     }
 
-    /** 筑基之前只能同时钓一处 */
+    /** 同一时间只能钓一处：除自己以外还有别处在钓就返回 true（不随境界放宽） */
     waterBusyByOther(id: string): boolean {
-        if (this.realmIndex >= GAME_CONFIG.forestMultiChopRealmIndex) return false;
         for (const a of WATER_AREAS) {
             if (a.id === id) continue;
             if (this.waterFishing(a.id)) return true;
@@ -748,12 +880,83 @@ class PlayerState {
         this.save();
     }
 
+    // ---------------------------------------------------------------- 丹房
+
+    /** 开始炼制：已有别的丹方在炼就返回 false（同时只能炼一种） */
+    startCraft(id: string, cost: Array<{ id: string; count: number }> = []): boolean {
+        if (this.craftingId && this.craftingId !== id) return false;
+        this.craftingId = id;
+        // 换丹方或刚开炉都重新计时（同一炉重复点不会走到这里：按钮此时是「停止」）
+        this.craftingStartAt = Date.now();
+        // 记下这一炉实际扣掉的材料：中途停止时原样退回去（休闲游戏不做惩罚）
+        this.craftingCost = cost.filter((c) => c.id && c.count > 0).map((c) => ({ id: c.id, count: c.count }));
+        this.save();
+        return true;
+    }
+
+    /**
+     * 停止炼制：把这一炉扣掉的材料原样退还，返回退还清单（给 UI 做飞回演出）。
+     * 老存档（v14 之前开的炉）没有材料清单，退不了，返回空数组。
+     */
+    stopCraft(): Array<{ id: string; count: number }> {
+        if (!this.craftingId) return [];
+        const back = this.craftingCost.filter((c) => c.id && c.count > 0).map((c) => ({ id: c.id, count: c.count }));
+        for (const c of back) this.addItem(c.id, c.count);
+        this.craftingId = null;
+        this.craftingStartAt = null;
+        this.craftingCost = [];
+        this.save();
+        return back;
+    }
+
+    /** 是否正在炼这一炉 */
+    craftingIs(id: string): boolean {
+        return this.craftingId === id;
+    }
+
+    /** 当前这炉的进度（0~1），seconds 是该丹方的炼制时长 */
+    craftProgress(seconds: number): number {
+        if (!this.craftingId || !this.craftingStartAt || seconds <= 0) return 0;
+        const p = (Date.now() - this.craftingStartAt) / (seconds * 1000);
+        return Math.max(0, Math.min(1, p));
+    }
+
+    /** 这一炉还剩几秒（向上取整，便于 UI 显示） */
+    craftLeftSec(seconds: number): number {
+        if (!this.craftingId || !this.craftingStartAt) return 0;
+        const left = seconds - (Date.now() - this.craftingStartAt) / 1000;
+        return Math.max(0, Math.ceil(left));
+    }
+
+    /** 炼制完成：清掉槽位并返回炼的是哪颗丹（产出由丹房那边入包），没有在炼返回 null */
+    finishCraft(): string | null {
+        const id = this.craftingId;
+        if (!id) return null;
+        this.craftingId = null;
+        this.craftingStartAt = null;
+        // 材料已经炼成丹药，清单作废（不能再退）
+        this.craftingCost = [];
+        this.save();
+        return id;
+    }
+
     // ---------------------------------------------------------------- 突破
 
     /** 最后一次突破的前后数据（结算面板读它） */
     lastBreak: BreakResult | null = null;
 
-    /** 修为满 + 材料够才突破：扣材料、境界 +1、修为清零 */
+    /**
+     * 这次突破额外要的那颗破境丹：小境界不需要，大境界要 1 颗对应丹。
+     * 目标档位没有丹方（渡劫及以后）时返回 null。
+     */
+    get breakPillNeed(): { def: BreakPillDef; need: number; have: number } | null {
+        if (!isBigBreak(this.realmIndex)) return null;
+        const def = breakPillFor(realmTierIndex(this.realmIndex + 1));
+        if (!def) return null;
+        return { def, need: 1, have: this.itemCount(def.id) };
+    }
+
+    /** 修为满 + 材料够才突破：扣材料（含破境丹）、境界 +1、修为清零 */
     breakthrough(): BreakResult | null {
         if (this.realmIndex >= REALMS.length - 1) return null;
         if (this.exp < this.need) return null;
@@ -761,10 +964,12 @@ class PlayerState {
         const big = isBigBreak(this.realmIndex);
         const wood = big ? GAME_CONFIG.breakWoodBig : GAME_CONFIG.breakWoodSmall;
         const stone = big ? GAME_CONFIG.breakStoneBig : GAME_CONFIG.breakStoneSmall;
-        const core = big ? GAME_CONFIG.breakCoreBig : GAME_CONFIG.breakCoreSmall;
-        if (!this.noCost && (this.wood < wood || this.stone < stone || this.demonCore < core)) {
+        // 跨大境界还要一颗对应破境丹
+        const pill = this.breakPillNeed;
+        if (!this.noCost && (this.wood < wood || this.stone < stone)) {
             return null;
         }
+        if (!this.noCost && pill && pill.have < pill.need) return null;
 
         const from = realmAt(this.realmIndex);
         const staminaFrom = this.staminaMax;
@@ -775,7 +980,7 @@ class PlayerState {
         if (!this.noCost) {
             this.wood -= wood;
             this.stone -= stone;
-            this.demonCore -= core;
+            if (pill) this.removeItem(pill.def.id, pill.need);
         }
         this.realmIndex += 1;
         this.exp = 0;
@@ -840,6 +1045,9 @@ class PlayerState {
             offlineAutoHarvest: this.offlineAutoHarvest,
             forests: { ...this.forests },
             waters: { ...this.waters },
+            craftingId: this.craftingId,
+            craftingStartAt: this.craftingStartAt,
+            craftingCost: this.craftingCost.map((c) => ({ id: c.id, count: c.count })),
             items: { ...this.items },
         };
         try {
@@ -884,6 +1092,17 @@ class PlayerState {
                     };
                 }
                 this.waters = nextW;
+            }
+            this.craftingId = typeof d.craftingId === 'string' && d.craftingId ? d.craftingId : null;
+            this.craftingStartAt = this.craftingId && typeof d.craftingStartAt === 'number' ? d.craftingStartAt : null;
+            // 这一炉实际扣掉的材料（停止时退还）；老存档没有这项，停止时就退不了
+            this.craftingCost = [];
+            if (Array.isArray(d.craftingCost)) {
+                for (const c of d.craftingCost) {
+                    if (!c || typeof c.id !== 'string' || !c.id) continue;
+                    if (typeof c.count !== 'number' || c.count <= 0) continue;
+                    this.craftingCost.push({ id: c.id, count: Math.floor(c.count) });
+                }
             }
             if (d.items && typeof d.items === 'object') {
                 const next: Record<string, number> = {};
@@ -952,12 +1171,6 @@ class PlayerState {
                     if (this.crops[k].seed === 'lingmai') this.crops[k].seed = 'linggu';
                 }
             }
-            // v5：新加了 6 种作物，老存档里没有这些 id 的补 3 颗，免得背包里看不到
-            if (ver < 5) {
-                for (const s of SEEDS) {
-                    if (this.seeds[s.id] === undefined) this.seeds[s.id] = 3;
-                }
-            }
             // v7：境界表从 10 级扩到 55 级，炼气多了「十层（大圆满）」，筑基初期从下标 9 挪到 10
             if (ver < 7 && this.realmIndex >= 9) this.realmIndex += 1;
             // v8：伐木改成「产出一份即入账」，旧的三段式(accum)状态作废，全部重置
@@ -980,6 +1193,67 @@ class PlayerState {
                     }
                 }
             }
+            // v11：作物表换成 16 种，旧的 灵玉萝卜 / 石纹土豆 / 火枣 下线：
+            //   灵玉萝卜 → 青玉萝卜；石纹土豆 / 火枣 的种子并到灵谷，背包里的残留直接清掉
+            if (ver < 11) {
+                const SEED_RENAMED: Record<string, string> = {
+                    lingyu_luobo: 'qingyu_luobo',
+                    shiwen_tudou: 'linggu',
+                    huozao: 'linggu',
+                    // 极老存档可能还留着 lingmai（v4 已并过一次，这里兜底）
+                    lingmai: 'linggu',
+                };
+                for (const from of Object.keys(SEED_RENAMED)) {
+                    const to = SEED_RENAMED[from];
+                    if (this.seeds[from]) {
+                        this.seeds[to] = (this.seeds[to] || 0) + this.seeds[from];
+                        delete this.seeds[from];
+                    }
+                }
+                for (const k of Object.keys(this.crops)) {
+                    const to = SEED_RENAMED[this.crops[k].seed];
+                    if (to) this.crops[k].seed = to;
+                }
+                if (this.items['lingyu_luobo']) {
+                    this.items['qingyu_luobo'] = (this.items['qingyu_luobo'] || 0) + this.items['lingyu_luobo'];
+                }
+                delete this.items['lingyu_luobo'];
+                delete this.items['shiwen_tudou'];
+                delete this.items['huozao'];
+            }
+            // v12：种子改成「按境界解锁」。旧版本（v<5 的迁移）曾经给所有种子各补过 3 颗，
+            // 加上赤霞草这类作物换了境界，老存档背包里会躺着当前境界种不了的种子，这里一次性清掉
+            if (ver < 12) {
+                const tier = realmTierIndex(this.realmIndex);
+                for (const c of CROPS) {
+                    if (c.unlockRealmTier > tier) delete this.seeds[c.cropId.replace(/^crop_/, '')];
+                }
+            }
+            // v13：土地上限改成「3 + 大境界序号」之后，老存档里多解锁的地要收回去：
+            //   只保留前 limit 块可种地（状态不动），多出来的连同那格上的作物一起丢掉，末尾补一块锁地
+            if (ver < 13) {
+                const limit = 3 + realmTierIndex(this.realmIndex);
+                const next: string[] = [];
+                let unlocked = 0;
+                for (let i = 0; i < this.fields.length; i += 1) {
+                    const f = this.fields[i];
+                    if (f !== 'locked') {
+                        if (unlocked >= limit) break;
+                        unlocked += 1;
+                    }
+                    next.push(f);
+                }
+                for (let i = next.length; i < this.fields.length; i += 1) delete this.crops[String(i)];
+                if (next.length === 0 || next[next.length - 1] !== 'locked') next.push('locked');
+                this.fields = next;
+            }
+            // v14：炼丹改成带时长的进度条，老存档只有 craftingId、没有开炉时间，补一个（从现在重新计时）
+            if (ver < 14 && this.craftingId && !this.craftingStartAt) {
+                this.craftingStartAt = Date.now();
+            }
+            // v15：中间停止炼制改成「材料全额退还」，退还要靠这一炉的材料清单。
+            //      老存档已经开着的炉没有清单，停止时就退不了（不凭空造材料），这是可接受的过渡。
+
         } catch (e) {
             // 数据损坏时用默认值
         }

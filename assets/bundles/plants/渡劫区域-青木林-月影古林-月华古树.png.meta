@@ -2,7 +2,7 @@
   "ver": "1.0.27",
   "importer": "image",
   "imported": true,
-  "uuid": "93175ca1-da43-4750-9c36-c37b1ae6caf2",
+  "uuid": "52541aba-8e61-46ad-b953-1338db4e4a65",
   "files": [
     ".json",
     ".png"
@@ -10,14 +10,14 @@
   "subMetas": {
     "6c48a": {
       "importer": "texture",
-      "uuid": "93175ca1-da43-4750-9c36-c37b1ae6caf2@6c48a",
-      "displayName": "化神期区域-青木林-焦土崖-琉璃金枝",
+      "uuid": "52541aba-8e61-46ad-b953-1338db4e4a65@6c48a",
+      "displayName": "渡劫区域-青木林-月影古林-月华古树",
       "id": "6c48a",
       "name": "texture",
       "userData": {
         "wrapModeS": "clamp-to-edge",
         "wrapModeT": "clamp-to-edge",
-        "imageUuidOrDatabaseUri": "93175ca1-da43-4750-9c36-c37b1ae6caf2",
+        "imageUuidOrDatabaseUri": "52541aba-8e61-46ad-b953-1338db4e4a65",
         "isUuid": true,
         "visible": false,
         "minfilter": "linear",
@@ -34,19 +34,19 @@
     },
     "f9941": {
       "importer": "sprite-frame",
-      "uuid": "93175ca1-da43-4750-9c36-c37b1ae6caf2@f9941",
-      "displayName": "化神期区域-青木林-焦土崖-琉璃金枝",
+      "uuid": "52541aba-8e61-46ad-b953-1338db4e4a65@f9941",
+      "displayName": "渡劫区域-青木林-月影古林-月华古树",
       "id": "f9941",
       "name": "spriteFrame",
       "userData": {
         "trimThreshold": 1,
         "rotated": false,
-        "offsetX": 0,
-        "offsetY": 0,
-        "trimX": 23,
+        "offsetX": -0.5,
+        "offsetY": 0.5,
+        "trimX": 30,
         "trimY": 23,
-        "width": 466,
-        "height": 466,
+        "width": 451,
+        "height": 465,
         "rawWidth": 512,
         "rawHeight": 512,
         "borderTop": 0,
@@ -60,17 +60,17 @@
         "meshType": 0,
         "vertices": {
           "rawPosition": [
-            -233,
-            -233,
+            -225.5,
+            -232.5,
             0,
-            233,
-            -233,
+            225.5,
+            -232.5,
             0,
-            -233,
-            233,
+            -225.5,
+            232.5,
             0,
-            233,
-            233,
+            225.5,
+            232.5,
             0
           ],
           "indexes": [
@@ -82,38 +82,38 @@
             3
           ],
           "uv": [
-            23,
+            30,
             489,
+            481,
             489,
-            489,
-            23,
-            23,
-            489,
-            23
+            30,
+            24,
+            481,
+            24
           ],
           "nuv": [
-            0.044921875,
-            0.044921875,
+            0.05859375,
+            0.046875,
+            0.939453125,
+            0.046875,
+            0.05859375,
             0.955078125,
-            0.044921875,
-            0.044921875,
-            0.955078125,
-            0.955078125,
+            0.939453125,
             0.955078125
           ],
           "minPos": [
-            -233,
-            -233,
+            -225.5,
+            -232.5,
             0
           ],
           "maxPos": [
-            233,
-            233,
+            225.5,
+            232.5,
             0
           ]
         },
         "isUuid": true,
-        "imageUuidOrDatabaseUri": "93175ca1-da43-4750-9c36-c37b1ae6caf2@6c48a",
+        "imageUuidOrDatabaseUri": "52541aba-8e61-46ad-b953-1338db4e4a65@6c48a",
         "atlasUuid": "",
         "trimType": "auto"
       },
@@ -129,6 +129,6 @@
     "type": "sprite-frame",
     "fixAlphaTransparencyArtifacts": false,
     "hasAlpha": true,
-    "redirect": "93175ca1-da43-4750-9c36-c37b1ae6caf2@6c48a"
+    "redirect": "52541aba-8e61-46ad-b953-1338db4e4a65@6c48a"
   }
 }

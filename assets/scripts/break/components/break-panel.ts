@@ -6,6 +6,8 @@ import { colorOf, withAlpha } from '../../shared/constants/game-colors';
 import { GAME_CONFIG, fs } from '../../shared/constants/game-config';
 import { player, BreakResult } from '../../shared/services/player-state';
 import { isBigBreak, REALMS } from '../../shared/constants/realms';
+import { BreakPillDef } from '../../shared/constants/breakthrough-pills';
+import { loadBundleFrame } from '../../shared/services/bundle-frames';
 import {
     BAR_W, BAR_H, FORMATION_SIZE, CHAR_W, CHAR_H, SPIN_DEG_PER_SEC, WAVE_SIZE, TOP_SHIFT,
 } from '../constants/break-layout';
@@ -40,6 +42,8 @@ export class BreakPanel extends Component {
     pillLabels: Label[] = [];
     pillIcons: Node[] = [];
     pillSig = '';
+    /** 第三颗胶囊（破境丹）当前显示的图名，用来避免重复加载 */
+    pillIconKey = '';
     missLabel: Label = null!;
     missLink: Label = null!;
 
@@ -161,13 +165,13 @@ export class BreakPanel extends Component {
         return this.resultView;
     }
 
-    /** 本次突破需要的材料：小境界不要妖丹，跨大境界才要 */
+    /** 本次突破需要的材料：小境界只要青木+灵石，跨大境界再加 1 颗对应破境丹 */
     private cost() {
         const big = isBigBreak(player.realmIndex);
         return {
             wood: big ? GAME_CONFIG.breakWoodBig : GAME_CONFIG.breakWoodSmall,
             stone: big ? GAME_CONFIG.breakStoneBig : GAME_CONFIG.breakStoneSmall,
-            core: big ? GAME_CONFIG.breakCoreBig : GAME_CONFIG.breakCoreSmall,
+            pill: big ? player.breakPillNeed : null,
         };
     }
 
@@ -176,8 +180,8 @@ export class BreakPanel extends Component {
         const c = this.cost();
         const wood = Math.max(0, c.wood - player.wood);
         const stone = Math.max(0, c.stone - player.stone);
-        const core = Math.max(0, c.core - player.demonCore);
-        return { wood, stone, core, any: wood > 0 || stone > 0 || core > 0 };
+        const pill = c.pill ? Math.max(0, c.pill.need - c.pill.have) : 0;
+        return { wood, stone, pill, any: wood > 0 || stone > 0 || pill > 0 };
     }
 
     private pulseCost() {
@@ -265,7 +269,7 @@ export class BreakPanel extends Component {
         const parts: string[] = [];
         if (s.wood > 0) parts.push(`青木 ${s.wood}`);
         if (s.stone > 0) parts.push(`灵石 ${s.stone}`);
-        if (s.core > 0) parts.push(`妖丹 ${s.core}`);
+        if (s.pill > 0 && cost.pill) parts.push(`${cost.pill.def.name} ${s.pill}`);
 
         const showMiss = parts.length > 0;
         this.missLabel.string = showMiss ? `缺少 ${parts.join('　')}` : '';
@@ -277,13 +281,15 @@ export class BreakPanel extends Component {
     // ---------------------------------------------------------------- 工具
 
     /** 消耗胶囊：按内容算宽度、居中排一行；只有文本或缺口状态变化时才重画 */
-    private updateCostPills(cost: { wood: number; stone: number; core: number }, shortage: boolean) {
+    private updateCostPills(cost: { wood: number; stone: number; pill: { def: BreakPillDef; need: number; have: number } | null }, shortage: boolean) {
         if (!this.costPillRoot) return;
 
         const items: { text: string; icon: boolean }[] = [];
         if (cost.wood > 0) items.push({ text: `${cost.wood} 青木`, icon: true });
         if (cost.stone > 0) items.push({ text: `${cost.stone} 灵石`, icon: true });
-        if (cost.core > 0) items.push({ text: `${cost.core} 妖丹`, icon: false });
+        // 破境丹：丹药按「颗」数，写成「筑基丹 ×1」更好读
+        if (cost.pill) items.push({ text: `${cost.pill.def.name} ×${cost.pill.need}`, icon: true });
+        if (cost.pill) this.ensurePillIcon(cost.pill.def);
 
         const sig = `${items.map((it) => it.text).join('|')}#${shortage ? 1 : 0}`;
         if (sig === this.pillSig) return;
@@ -350,6 +356,21 @@ export class BreakPanel extends Component {
             pill.setPosition(x + w / 2, 0, 0);
             x += w + GAP;
         }
+    }
+
+    /** 第三颗胶囊的图标：破境丹的图随境界变（筑基丹 → 结金丹 …），换境界时重载一次 */
+    private ensurePillIcon(def: BreakPillDef) {
+        const iconNode = this.pillIcons[2];
+        if (!iconNode) return;
+        if (this.pillIconKey === def.icon) return;
+        this.pillIconKey = def.icon;
+        const sp = iconNode.getComponent(Sprite);
+        if (!sp) return;
+        sp.trim = true;
+        sp.spriteFrame = null;
+        loadBundleFrame(`icons/${def.icon}`, (frame) => {
+            if (frame && sp.isValid) sp.spriteFrame = frame;
+        });
     }
 
     /** 粗算一行文本宽度：中文按 1 个字宽，数字 0.56，空格 0.34 */

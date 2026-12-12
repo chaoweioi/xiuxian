@@ -6,7 +6,7 @@
   "files": [],
   "subMetas": {},
   "userData": {
-    "isBundle": true,
-    "bundleFilterConfig": []
+    "bundleFilterConfig": [],
+    "isBundle": true
   }
 }

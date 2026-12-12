@@ -8,9 +8,8 @@ import {
     Node, UITransform, Sprite, SpriteFrame, Layers, Color, resources, AssetManager, Vec3,
 } from 'cc';
 import { colorOf, withAlpha } from '../../shared/constants/game-colors';
-import { GAME_CONFIG } from '../../shared/constants/game-config';
 import { SEEDS } from '../../shared/constants/seeds';
-import { player } from '../../shared/services/player-state';
+import { player, HarvestGain } from '../../shared/services/player-state';
 import {
     FieldState, AddLabelFn, ToastFn, ShowDialogFn, LoadPlantFrameFn,
 } from '../types/lingyu-types';
@@ -30,7 +29,7 @@ export interface FieldGridHost {
     /** 行数变化后由主组件同步面板 / 内容区高度 */
     onGridHeight: (h: number) => void;
     /** 收获入账后的飞入动画（单株和一键收获共用），每株带上自己的作物图 */
-    flyGrain: (items: HarvestFly[], grain: number, prefix?: string) => void;
+    flyGrain: (items: HarvestFly[], gains: HarvestGain[], prefix?: string) => void;
 }
 
 /** 一株要飞向顶栏的作物 */
@@ -62,6 +61,8 @@ export class FieldGrid {
     /** bundles 缓存 + 作物图缓存 */
     bundle: AssetManager.Bundle | null = null;
     plantFrames: Record<string, SpriteFrame> = {};
+    /** 上次渲染时的大境界序号：突破了大境界就重建（解锁门槛文案要跟着变） */
+    private lastTier = -1;
 
     constructor(private host: FieldGridHost) {
         this.page = host.page;
@@ -163,6 +164,8 @@ export class FieldGrid {
         const rows = Math.ceil(this.fieldStates.length / COLS);
         const h = PAD * 2 + rows * cellH + Math.max(0, rows - 1) * V_GAP;
         root.getComponent(UITransform)!.setContentSize(this.host.viewW, h);
+        // 记录这次渲染时的大境界，免得首帧就被 refreshCrops 判成「有变化」而重建 + 滚到底
+        this.lastTier = player.realmTier();
         return h;
     }
 
@@ -171,6 +174,7 @@ export class FieldGrid {
         if (!this.fieldRoot) return;
         const h = this.layout();
         this.host.onGridHeight(h);
+        this.lastTier = player.realmTier();
     }
 
     /** 按状态渲染一块田地 */
@@ -243,35 +247,48 @@ export class FieldGrid {
         });
 
         // 解锁消耗：青木图标 + 亮白数字（压在土块上也看得清，加一层暗描边）
-        const costRow = new Node('cost');
-        costRow.layer = Layers.Enum.UI_2D;
-        costRow.addComponent(UITransform).setContentSize(180, 34);
-        action.addChild(costRow);
-        costRow.setPosition(0, -38, 0);
+        // 被大境界卡住时，这块改显示「需突破至 X」，不给可点的价格
+        if (player.canUnlockField()) {
+            const costRow = new Node('cost');
+            costRow.layer = Layers.Enum.UI_2D;
+            costRow.addComponent(UITransform).setContentSize(180, 34);
+            action.addChild(costRow);
+            costRow.setPosition(0, -38, 0);
 
-        const woodIcon = new Node('woodIcon');
-        woodIcon.layer = Layers.Enum.UI_2D;
-        woodIcon.addComponent(UITransform).setContentSize(30, 30);
-        costRow.addChild(woodIcon);
-        woodIcon.setPosition(-26, 0, 0);
-        const wis = woodIcon.addComponent(Sprite);
-        wis.sizeMode = Sprite.SizeMode.CUSTOM;
-        // 青木的图在 bundles/plants 里，四周透明边一并裁掉
-        wis.trim = true;
-        loadPlantFrameByName('青木', (frame) => {
-            if (frame && woodIcon.isValid) wis.spriteFrame = frame;
-        });
+            const woodIcon = new Node('woodIcon');
+            woodIcon.layer = Layers.Enum.UI_2D;
+            woodIcon.addComponent(UITransform).setContentSize(30, 30);
+            costRow.addChild(woodIcon);
+            woodIcon.setPosition(-26, 0, 0);
+            const wis = woodIcon.addComponent(Sprite);
+            wis.sizeMode = Sprite.SizeMode.CUSTOM;
+            // 青木的图在 bundles/plants 里，四周透明边一并裁掉
+            wis.trim = true;
+            loadPlantFrameByName('青木', (frame) => {
+                if (frame && woodIcon.isValid) wis.spriteFrame = frame;
+            });
 
-        const costNum = this.addLabel(costRow, `${player.unlockFieldCost()}`, 17, Color.WHITE, 2, 0, 0, 0.5, true);
-        costNum.enableOutline = true;
-        costNum.outlineColor = withAlpha(colorOf('ink'), 170);
-        costNum.outlineWidth = 2;
+            const costNum = this.addLabel(costRow, `${player.unlockFieldCost()}`, 17, Color.WHITE, 2, 0, 0, 0.5, true);
+            costNum.enableOutline = true;
+            costNum.outlineColor = withAlpha(colorOf('ink'), 170);
+            costNum.outlineWidth = 2;
+        } else {
+            const req = this.addLabel(action, player.fieldUnlockRequirement(), 13,
+                Color.WHITE, 0, -38, 0.5, 0.5, true);
+            req.enableOutline = true;
+            req.outlineColor = withAlpha(colorOf('ink'), 180);
+            req.outlineWidth = 2;
+        }
 
         action.on(Node.EventType.TOUCH_END, () => this.showUnlockConfirm(i));
     }
 
     /** 解锁确认弹窗 */
     private showUnlockConfirm(index: number) {
+        if (!player.canUnlockField()) {
+            this.host.toast(player.fieldUnlockRequirement());
+            return;
+        }
         this.host.showDialog('解锁土地', [`消耗 ${player.unlockFieldCost()} 木材解锁这块土地？`], [
             { text: '取消', primary: false, cb: () => {} },
             {
@@ -292,8 +309,11 @@ export class FieldGrid {
         ]);
     }
 
-    /** 每 0.25s 扫一遍，让作物到点自动换阶段 */
+    /** 每 0.25s 扫一遍：作物换阶段；顺带盯一眼大境界，突破后重建田块（解锁门槛文案要更新） */
     refreshCrops() {
+        if (player.realmTier() !== this.lastTier) {
+            this.rebuild();
+        }
         refreshCropViews(this, (i) => this.harvestField(i));
     }
 
@@ -307,7 +327,7 @@ export class FieldGrid {
         this.host.toast('已种下');
     }
 
-    /** 收成熟作物 → 灵谷，并让这一株飞向顶栏灵谷数字 */
+    /** 收成熟作物 → 按作物配置产出进包，并让这一株飞向左下角背包 */
     harvestField(i: number) {
         const data = player.crops[String(i)];
         if (!data) return;
@@ -318,15 +338,13 @@ export class FieldGrid {
 
         // 刷新会销毁作物节点，先把飞入起点换算到页面坐标系
         const from = this.harvestOrigin(i);
-        const grain = GAME_CONFIG.cropHarvestGrain;
         const art = this.artOf(data.seed);
 
-        player.harvestCrop(i);
-        player.grain += grain;
-        player.save();
+        const res = player.harvestCrop(i);
         this.refreshField(i);
+        if (!res) return;
 
-        this.host.flyGrain(from ? [{ pos: from, art }] : [], grain, '收获');
+        this.host.flyGrain(from ? [{ pos: from, art }] : [], res.gains, '收获');
     }
 
     /** 某种子对应的作物图（bundles/plants 下的名字） */
@@ -355,10 +373,10 @@ export class FieldGrid {
     }
 
     /** 一键收走所有成熟作物；没有成熟作物返回 null */
-    harvestAll(): { items: HarvestFly[]; grain: number } | null {
+    harvestAll(): { items: HarvestFly[]; gains: HarvestGain[] } | null {
         const pageUT = this.host.page.getComponent(UITransform);
         const items: HarvestFly[] = [];
-        let grain = 0;
+        const all: HarvestGain[] = [];
         let count = 0;
 
         for (let i = 0; i < this.fieldCells.length; i += 1) {
@@ -372,16 +390,16 @@ export class FieldGrid {
                     art: this.artOf(data.seed),
                 });
             }
-            player.harvestCrop(i);
+            const res = player.harvestCrop(i);
             this.refreshField(i);
-            grain += GAME_CONFIG.cropHarvestGrain;
+            if (res) all.push(...res.gains);
             count += 1;
         }
 
         if (count === 0) return null;
-        player.grain += grain;
         player.save();
-        return { items, grain };
+        // 同种物品合成一行提示（几株同作物就是 灵谷×6 这种）
+        return { items, gains: player.mergeGains(all) };
     }
 
     /** 只刷新一格：状态 + 作物 */

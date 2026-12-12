@@ -20,9 +20,9 @@ import { StaminaBar } from './stamina-bar';
 import { showBagPanel } from './bag-panel';
 import { DanfangList } from './danfang-list';
 import { attachOverlay } from './overlay';
-import { BagCategory } from '../../shared/constants/items';
-import { player } from '../../shared/services/player-state';
-import { loadBundleFrame } from '../../shared/services/bundle-frames';
+import { BagCategory, itemById } from '../../shared/constants/items';
+import { player, HarvestGain } from '../../shared/services/player-state';
+import { loadBundleFrame, loadPlantFrameByName } from '../../shared/services/bundle-frames';
 
 const { ccclass } = _decorator;
 
@@ -41,7 +41,7 @@ const BAG_CATEGORY_OF_TAB: Record<string, BagCategory> = {
     百草园: '灵药',
     青木林: '灵木',
     碧水潭: '水产',
-    丹房: '灵食',
+    丹房: '丹药',
     灵脉矿洞: '灵矿',
     万兽栏: '灵兽',
 };
@@ -63,6 +63,10 @@ export class LingyuPanel extends Component {
     private contentH = 0;
     /** 丹房整层：不在外层 ScrollView 里，切 Tab 时靠 active 显隐 */
     private danfangLayer: Node | null = null;
+    /** 炼丹炉节点：材料飞进它、丹药从它飞出 */
+    private danfangFurnace: Node | null = null;
+    /** 丹方列表实例：切到丹房 / 停留时要刷新材料红字与境界门禁 */
+    private danfangList: DanfangList | null = null;
 
     private tabIndex = 0;
     private tabLabels: Label[] = [];
@@ -111,7 +115,9 @@ export class LingyuPanel extends Component {
     /** 每次切到灵域：把冷启动时离线自动收获的结果提示一次 */
     onEnable() {
         const notice = player.takeOfflineHarvest();
-        if (notice) this.toast(`离线自动收获 · ${notice.count} 株 +${notice.grain} 灵谷`);
+        if (notice) {
+            this.toast(`离线自动收获 · ${notice.count} 株 ${this.gainText(notice.gains)}`);
+        }
         this.refreshHarvestAllState();
         this.refreshAutoHarvestVisibility();
     }
@@ -120,6 +126,8 @@ export class LingyuPanel extends Component {
         // 青木林进度条要逐帧匀速推进，不能等 0.25 秒一跳
         if (this.tabIndex === 1) this.forest.tick();
         if (this.tabIndex === 2) this.water.tick();
+        // 丹房炼制进度条同理，要逐帧走
+        if (this.tabIndex === 3 && this.danfangList) this.danfangList.tick();
 
         this.refreshTimer += dt;
         if (this.refreshTimer >= 0.25) {
@@ -129,6 +137,8 @@ export class LingyuPanel extends Component {
             this.forest.refresh();
             this.water.refresh();
             if (this.bagRefresh) this.bagRefresh();
+            // 丹房开着时材料数量会随挂机/收获变，红字要跟着走
+            if (this.tabIndex === 3 && this.danfangList) this.danfangList.refresh();
             this.refreshHarvestAllState();
             this.refreshAutoHarvestVisibility();
         }
@@ -154,7 +164,7 @@ export class LingyuPanel extends Component {
             toast: (text) => this.toast(text),
             showDialog: (title, lines, buttons) => this.showDialog(title, lines, buttons),
             onGridHeight: (h) => this.onGridHeight(h),
-            flyGrain: (items, grain, prefix) => this.flyGrain(items, grain, prefix),
+            flyGrain: (items, gains, prefix) => this.flyGrain(items, gains, prefix),
         });
 
         this.forest = new ForestList({
@@ -239,7 +249,7 @@ export class LingyuPanel extends Component {
                 this.toast('还没有成熟的作物');
                 return;
             }
-            this.flyGrain(res.items, res.grain);
+            this.flyGrain(res.items, res.gains);
         });
     }
 
@@ -324,25 +334,31 @@ export class LingyuPanel extends Component {
         paint();
 
         this.autoHarvestBtn = btn;
-        btn.active = player.autoHarvestUnlocked;
+        btn.active = this.tabIndex === 0 && player.autoHarvestUnlocked;
 
         btn.on(Node.EventType.TOUCH_END, () => {
             player.setOfflineAutoHarvest(!player.offlineAutoHarvest);
             paint();
-            this.toast(player.offlineAutoHarvest ? '已开启：离线时成熟作物自动收取' : '已关闭：离线作物需要手动收');
+            this.toast(player.offlineAutoHarvest ? '已开启：离线时成熟作物自动收取' : '已开启：离线时成熟作物自动收取');
         });
     }
 
-    /** 离线自动收获的功能门槛：没到筑基期整颗按钮不出现 */
+    /** 离线自动收获只属于百草园：别的 Tab 不显示，境界没到筑基期也不显示 */
     private refreshAutoHarvestVisibility() {
         const btn = this.autoHarvestBtn;
         if (!btn || !btn.isValid) return;
-        const unlocked = player.autoHarvestUnlocked;
-        if (btn.active !== unlocked) btn.active = unlocked;
+        const show = this.tabIndex === 0 && player.autoHarvestUnlocked;
+        if (btn.active !== show) btn.active = show;
+    }
+
+    /** 收获提示文案：「灵谷×6、露水薄荷×2」 */
+    private gainText(gains: HarvestGain[]): string {
+        const parts = gains.filter((g) => g.count > 0).map((g) => `${g.name}×${g.count}`);
+        return parts.length > 0 ? '+' + parts.join('、') : '';
     }
 
     /** 收获的作物飞向左下角背包：单株和一键共用，每株用自己那张图 */
-    private flyGrain(items: HarvestFly[], amount: number, prefix = '一键收获', unit = '灵谷') {
+    private flyGrain(items: HarvestFly[], gains: HarvestGain[], prefix = '一键收获') {
         // 落点就是背包按钮的位置（同属页面节点，坐标可直接用）
         let target = new Vec3(-this.viewW / 2 + BAG_BTN_W / 2, this.stamY, 0);
         if (this.bagBtn && this.bagBtn.isValid) target = this.bagBtn.position.clone();
@@ -379,11 +395,152 @@ export class LingyuPanel extends Component {
             }, i * 0.05);
         });
 
-        this.toast(`${prefix} · +${amount} ${unit}`);
+        this.toast(`${prefix} · ${this.gainText(gains)}`);
 
         // 收进背包的同时把顶栏数字刷一遍，不等 0.25 秒的定时刷新
         const hud = this.findTopHud();
         if (hud) hud.refreshNow();
+    }
+
+    /** 炉心在页面坐标系里的位置（炉子锚点在底边，往上抬到炉身中部）；炉子还没建好就退回页面中心 */
+    private furnacePos(): Vec3 {
+        const ut = this.node.getComponent(UITransform);
+        if (this.danfangFurnace && this.danfangFurnace.isValid && ut) {
+            const p = ut.convertToNodeSpaceAR(this.danfangFurnace.getWorldPosition());
+            const fut = this.danfangFurnace.getComponent(UITransform);
+            const h = fut ? fut.height : DANFANG_FURNACE_SIZE;
+            // 0.5 是锚点高 0，所以往上抬半个身位还要多一点，落在炉膛位置
+            return new Vec3(p.x, p.y + h * 0.45, 0);
+        }
+        return new Vec3(0, 0, 0);
+    }
+
+    /** 物品 id → 它的图：先用 bundles/icons 的丹药图，再用 bundles/plants 的作物图 */
+    private loadItemArt(id: string, cb: (frame: SpriteFrame | null) => void) {
+        // 灵谷在物品表里是 linggu，但扣料/库存用的是 grain
+        const it = itemById(id) || (id === 'grain' ? itemById('linggu') : null);
+        if (it && it.bundleIcon) {
+            loadBundleFrame(`icons/${it.bundleIcon}`, cb);
+            return;
+        }
+        if (it && it.plant) {
+            loadPlantFrameByName(it.plant, cb);
+            return;
+        }
+        cb(null);
+    }
+
+    /** 左下角背包按钮在页面坐标系里的位置（没有按钮时按常量退回） */
+    private bagButtonPos(): Vec3 {
+        if (this.bagBtn && this.bagBtn.isValid) return this.bagBtn.position.clone();
+        return new Vec3(-this.viewW / 2 + BAG_BTN_W / 2, this.stamY, 0);
+    }
+
+    /**
+     * 材料飞行演出：
+     *   back = false（开炉）：从背包飞进炉心，到炉心后缩小淡出，像被炉火吞掉；
+     *   back = true（停止退还）：从炉心飞回背包，落袋时缩小，不淡出。
+     * ids 是物品 id（配方 + 丹薪）。
+     */
+    private flyMaterials(ids: string[], back = false) {
+        if (ids.length === 0) return;
+
+        const bag = this.bagButtonPos();
+        const furnace = this.furnacePos();
+        const from = back ? furnace : bag;
+        const to = back ? bag : furnace;
+
+        const SIZE = 44;
+        ids.forEach((id, i) => {
+            this.scheduleOnce(() => {
+                const n = new Node('flyMat');
+                n.layer = Layers.Enum.UI_2D;
+                n.addComponent(UITransform).setContentSize(SIZE, SIZE);
+                this.node.addChild(n);
+                n.setPosition(from);
+
+                const op = n.addComponent(UIOpacity);
+                op.opacity = 255;
+                const sp = n.addComponent(Sprite);
+                sp.sizeMode = Sprite.SizeMode.CUSTOM;
+                sp.trim = true;
+                this.loadItemArt(id, (frame) => {
+                    if (!frame || !n.isValid) {
+                        // 没有美术就直接跳过这一颗，不影响别的
+                        if (n.isValid) n.destroy();
+                        return;
+                    }
+                    sp.spriteFrame = frame;
+                    const r = frame.rect;
+                    if (r.width <= 0 || r.height <= 0) return;
+                    const k = Math.min(SIZE / r.width, SIZE / r.height);
+                    n.getComponent(UITransform)!.setContentSize(r.width * k, r.height * k);
+                });
+
+                if (back) {
+                    // 退还：飞回背包 + 落袋缩小，材料是真的还在，不做淡出
+                    tween(n)
+                        .to(0.32, { position: to.clone(), scale: new Vec3(0.7, 0.7, 1) }, { easing: 'sineIn' })
+                        .call(() => { if (n.isValid) n.destroy(); })
+                        .start();
+                } else {
+                    // 投料：飞到炉心 → 放大一点 → 缩小，同时淡出
+                    tween(n)
+                        .to(0.35, { position: to.clone(), scale: new Vec3(1.2, 1.2, 1) }, { easing: 'sineOut' })
+                        .to(0.12, { scale: new Vec3(0.5, 0.5, 1) })
+                        .call(() => { if (n.isValid) n.destroy(); })
+                        .start();
+                    tween(op).delay(0.35).to(0.12, { opacity: 0 }).start();
+                }
+            }, i * 0.06);
+        });
+    }
+
+    /** 炼成演出：丹药从炼丹炉中心飞向左下角背包，末段缩小落袋 */
+    private flyPill(icon: string | null, name: string, count: number) {
+        let target = new Vec3(-this.viewW / 2 + BAG_BTN_W / 2, this.stamY, 0);
+        if (this.bagBtn && this.bagBtn.isValid) target = this.bagBtn.position.clone();
+        const start = this.furnacePos();
+
+        const SIZE = 56;
+        const n = new Node('flyPill');
+        n.layer = Layers.Enum.UI_2D;
+        n.addComponent(UITransform).setContentSize(SIZE, SIZE);
+        this.node.addChild(n);
+        n.setPosition(start);
+
+        if (icon) {
+            const sp = n.addComponent(Sprite);
+            sp.sizeMode = Sprite.SizeMode.CUSTOM;
+            sp.trim = true;
+            loadBundleFrame(`icons/${icon}`, (frame) => {
+                if (!frame || !n.isValid) return;
+                sp.spriteFrame = frame;
+                const r = frame.rect;
+                if (r.width <= 0 || r.height <= 0) return;
+                const k = Math.min(SIZE / r.width, SIZE / r.height);
+                n.getComponent(UITransform)!.setContentSize(r.width * k, r.height * k);
+            });
+        } else {
+            // 没有专属图：用一颗金色圆点占位（跟背包里的占位圆一致）
+            const g = n.addComponent(Graphics);
+            g.fillColor = colorOf('breakGold');
+            g.circle(0, 0, SIZE / 2 - 4);
+            g.fill();
+            g.lineWidth = 3;
+            g.strokeColor = withAlpha(colorOf('ink'), 90);
+            g.circle(0, 0, SIZE / 2 - 4);
+            g.stroke();
+        }
+
+        const mid = new Vec3((start.x + target.x) / 2, (start.y + target.y) / 2, 0);
+        tween(n)
+            .to(0.28, { position: mid, scale: new Vec3(1.35, 1.35, 1) }, { easing: 'sineOut' })
+            .to(0.27, { position: target, scale: new Vec3(0.5, 0.5, 1) }, { easing: 'quadIn' })
+            .call(() => { if (n.isValid) n.destroy(); })
+            .start();
+
+        this.toast(`炼制完成 · ${name}x${count}`);
     }
 
     /** 顶栏挂在 Canvas 上，页面节点只是它的兄弟，所以要往上找 */
@@ -555,6 +712,7 @@ export class LingyuPanel extends Component {
             if (!frame || !fsp.isValid || !furnace.isValid) return;
             fsp.spriteFrame = frame;
         });
+        this.danfangFurnace = furnace;
 
         // 丹方列表：占这一层最上面一块（高度 330），盖在背景之上
         const listHost = new Node('danfangListHost');
@@ -564,16 +722,20 @@ export class LingyuPanel extends Component {
         lht.setContentSize(boxW, 0);
         layer.addChild(listHost);
         listHost.setPosition(0, boxH / 2, 0);
-        new DanfangList({
+        this.danfangList = new DanfangList({
             viewW: boxW,
             addLabel: this.addLabelFn,
             toast: (text) => this.toast(text),
-        }).build(listHost);
+            flyMaterials: (ids, back) => this.flyMaterials(ids, back),
+            flyPill: (icon, name, count) => this.flyPill(icon, name, count),
+        });
+        this.danfangList.build(listHost);
     }
 
     /** 田地行数变化后，把面板 / 内容区高度同步到新行数 */
     private onGridHeight(h: number) {
         const panel = this.panels[0];
+        const prevH = this.panelHeights[0] || 0;
         if (panel && panel.isValid) panel.getComponent(UITransform)!.setContentSize(this.viewW, h);
         this.panelHeights[0] = h;
 
@@ -581,8 +743,8 @@ export class LingyuPanel extends Component {
             this.contentH = h;
             this.content.getComponent(UITransform)!.setContentSize(this.viewW, h);
             this.content.setPosition(0, this.baseTopY, 0);
-            // 解锁后视线停在最底部：新追加的锁地就在眼前，不用再手动往下滑
-            if (this.scrollView) this.scrollView.scrollToBottom(0);
+            // 只有真的解锁了新地、网格变高时才把视线停到最底部；重建/刷新不动滚动位置
+            if (h > prevH && this.scrollView) this.scrollView.scrollToBottom(0);
         }
     }
 
@@ -616,6 +778,8 @@ export class LingyuPanel extends Component {
         if (this.danfangLayer && this.danfangLayer.isValid) {
             this.danfangLayer.active = index === 3;
         }
+        // 进丹房立刻按当前库存刷一次材料红字 / 境界门禁，不等 0.25 秒节流
+        if (index === 3 && this.danfangList) this.danfangList.refresh();
         // 一键收获只属于百草园，快捷抛竿只属于碧水潭
         if (this.harvestAllBtn && this.harvestAllBtn.isValid) {
             this.harvestAllBtn.active = index === 0;
@@ -623,6 +787,8 @@ export class LingyuPanel extends Component {
         if (this.waterCastBtn && this.waterCastBtn.isValid) {
             this.waterCastBtn.active = index === 2;
         }
+        // 离线·自动收获只在百草园出现（切 Tab 立刻收放，不等 0.25s 轮询）
+        this.refreshAutoHarvestVisibility();
         // 进碧水潭就把抛竿弹窗要用的 20 帧波纹先解码，第一次点「抛竿」不卡
         if (index === 2) preloadPondRipple();
     }

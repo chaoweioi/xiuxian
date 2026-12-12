@@ -1,7 +1,8 @@
 /**
  * 作物配置表
  * 一行 = 一种作物；种植玩法、种子商店、背包展示都读这里，不在脚本里写死数值。
- * totalSeconds 只做校验用，必须等于 seedlingSeconds + growingSeconds + matureSeconds。
+ * totalSeconds 只做校验用，必须等于 seedlingSeconds + growingSeconds + matureSeconds（本表按 20% / 40% / 40% 自动拆）。
+ * 数值口径见 设计文档/作物设计.md（v2，16 种作物）。
  */
 import { BagCategory } from './items';
 import { GAME_CONFIG } from './game-config';
@@ -14,8 +15,8 @@ export interface CropConfig {
     cropId: string;
     cropName: string;
     grade: CropGrade;
-    /** 解锁等级 */
-    unlockLevel: number;
+    /** 解锁的大境界序号（0 = 炼气，1 = 筑基 …，见 realms.ts 的 realmTierIndex） */
+    unlockRealmTier: number;
     /** 排序权重，越大越靠前 */
     sortWeight: number;
     /** 是否上架（false 时列表不展示、不可种植） */
@@ -23,7 +24,7 @@ export interface CropConfig {
     /** 配置版本号，改数值时 +1 */
     configVersion: number;
 
-    /** 物品分类（背包 Tab）：灵药 / 青木 / 水产 / 灵食 / 灵矿 / 灵兽 */
+    /** 物品分类（背包 Tab）：灵药 / 青木 / 水产 / 丹药 / 灵矿 / 灵兽 */
     itemCategory: BagCategory;
     /** 产自哪个建筑 */
     module: string;
@@ -43,7 +44,7 @@ export interface CropConfig {
     seedlingSeconds: number;
     /** 生长期秒数 */
     growingSeconds: number;
-    /** 成熟期秒数 */
+    /** 成熟期秒数（成熟后留在田里等收） */
     matureSeconds: number;
     /** 总时长（校验用） */
     totalSeconds: number;
@@ -68,7 +69,7 @@ export interface CropConfig {
     /** 除虫影响（预留） */
     pestEffect: string;
 
-    /** 产出物品 ID */
+    /** 产出物品 ID（灵谷走顶栏的 grain 货币字段） */
     outputItemId: string;
     /** 产出数量下限 */
     outputMin: number;
@@ -84,315 +85,157 @@ export interface CropConfig {
     qualityDistribution: Partial<Record<CropGrade, number>>;
 }
 
-export const CROPS: CropConfig[] = [    {
-        cropId: 'crop_linggu',
-        cropName: '灵谷',
-        grade: 'fan',
-        unlockLevel: 1,
-        sortWeight: 10,
-        isOnline: true,
-        configVersion: 1,
+/** 一行作物：其余字段（种子 id、分期时长、阶段图标等）由下面统一推导 */
+interface CropRow {
+    /** 种子 id，同时是作物 id 的后半段与物品 id（灵谷产出走 grain） */
+    id: string;
+    name: string;
+    grade: CropGrade;
+    /** 解锁的大境界序号 */
+    tier: number;
+    /** 总生长时长（秒） */
+    total: number;
+    /** 单株产量区间 */
+    min: number;
+    max: number;
+    /** 种子价格（灵石） */
+    price: number;
+    desc: string;
+}
 
-        itemCategory: '灵药',
-        module: '百草园',
-        itemType: '材料',
-        description: '百草园种植的基础灵植，可用于丹房炼制。',
-
-        seedItemId: 'seed_linggu',
-        seedPrice: 10,
-        seedSources: ['shop', 'harvest_drop'],
-
-        seedlingSeconds: 60,
-        growingSeconds: 120,
-        matureSeconds: 120,
-        totalSeconds: 300,
-
-        stageCount: 3,
-        stageIcons: ['linggu_stage1', 'linggu_stage2', 'linggu_stage3'],
-
-        specialEnv: 'none',
-        envIcon: '',
-
-        offlineGrow: true,
-        witherSeconds: 3600,
-
-        waterEffect: 'reduce_total_10pct',
-        pestEffect: 'prevent_yield_loss_20pct',
-
-        outputItemId: 'item_linggu',
-        outputMin: 2,
-        outputMax: 4,
-
-        dropSeed: true,
-        seedDropRate: 0.3,
-
-        qualityDistribution: {},
+/** 16 种作物：境界从低到高，同境界一短一长（顺序即 sortWeight 顺序） */
+const ROWS: CropRow[] = [
+    // ---------------- 炼气期 ----------------
+    {
+        id: 'linggu', name: '灵谷', grade: 'fan', tier: 0, total: 300, min: 2, max: 4, price: 10,
+        desc: '百草园最基础的灵植，熟得快、收成稳，顶栏的灵谷就是它。',
     },
     {
-        cropId: 'crop_lushui_bohe',
-        cropName: '露水薄荷',
-        grade: 'fan',
-        unlockLevel: 2,
-        sortWeight: 20,
-        isOnline: true,
-        configVersion: 1,
-
-        itemCategory: '灵药',
-        module: '百草园',
-        itemType: '材料',
-        description: '百草园种植的清凉灵植，可用于丹房炼制。',
-
-        seedItemId: 'seed_lushui_bohe',
-        seedPrice: 16,
-        seedSources: ['shop', 'harvest_drop'],
-
-        seedlingSeconds: 96,
-        growingSeconds: 192,
-        matureSeconds: 192,
-        totalSeconds: 480,
-
-        stageCount: 1,
-        stageIcons: ['露水薄荷'],
-
-        specialEnv: 'none',
-        envIcon: '',
-
-        offlineGrow: true,
-        witherSeconds: 3600,
-
-        waterEffect: 'reduce_total_10pct',
-        pestEffect: 'prevent_yield_loss_20pct',
-
-        outputItemId: 'item_lushui_bohe',
-        outputMin: 2,
-        outputMax: 4,
-
-        dropSeed: true,
-        seedDropRate: 0.3,
-
-        qualityDistribution: {},
+        id: 'qingyu_luobo', name: '青玉萝卜', grade: 'fan', tier: 0, total: 600, min: 2, max: 5, price: 16,
+        desc: '通体青玉色的灵萝卜，根茎入药，是回灵丹的主料。',
+    },
+    // ---------------- 筑基期 ----------------
+    {
+        id: 'yuehua_dao', name: '月华稻', grade: 'ling', tier: 1, total: 1800, min: 4, max: 7, price: 40,
+        desc: '夜里泛着月光的灵稻，米粒饱含月华，煮食可养神。',
     },
     {
-        cropId: 'crop_lingyu_luobo',
-        cropName: '灵玉萝卜',
-        grade: 'fan',
-        unlockLevel: 3,
-        sortWeight: 30,
-        isOnline: true,
-        configVersion: 1,
-
-        itemCategory: '灵药',
-        module: '百草园',
-        itemType: '材料',
-        description: '百草园种植的根茎类灵植，可用于丹房炼制。',
-
-        seedItemId: 'seed_lingyu_luobo',
-        seedPrice: 20,
-        seedSources: ['shop', 'harvest_drop'],
-
-        seedlingSeconds: 120,
-        growingSeconds: 240,
-        matureSeconds: 240,
-        totalSeconds: 600,
-
-        stageCount: 1,
-        stageIcons: ['灵玉萝卜'],
-
-        specialEnv: 'none',
-        envIcon: '',
-
-        offlineGrow: true,
-        witherSeconds: 3600,
-
-        waterEffect: 'reduce_total_10pct',
-        pestEffect: 'prevent_yield_loss_20pct',
-
-        outputItemId: 'item_lingyu_luobo',
-        outputMin: 2,
-        outputMax: 5,
-
-        dropSeed: true,
-        seedDropRate: 0.3,
-
-        qualityDistribution: {},
+        id: 'lushui_bohe', name: '露水薄荷', grade: 'ling', tier: 1, total: 2400, min: 3, max: 5, price: 45,
+        desc: '叶面常凝露水的薄荷，清凉醒神，清心丹少不了它。',
+    },
+    // ---------------- 金丹期 ----------------
+    {
+        id: 'binglian_ou', name: '冰莲藕', grade: 'ling', tier: 2, total: 3600, min: 4, max: 6, price: 80,
+        desc: '长在寒潭冰莲下的藕节，入口生寒，能压住丹火的燥性。',
     },
     {
-        cropId: 'crop_chixia_cao',
-        cropName: '赤霞草',
-        grade: 'ling',
-        unlockLevel: 5,
-        sortWeight: 40,
-        isOnline: true,
-        configVersion: 1,
-
-        itemCategory: '灵药',
-        module: '百草园',
-        itemType: '材料',
-        description: '百草园种植的赤色灵草，可用于丹房炼制。',
-
-        seedItemId: 'seed_chixia_cao',
-        seedPrice: 30,
-        seedSources: ['shop', 'harvest_drop'],
-
-        seedlingSeconds: 180,
-        growingSeconds: 360,
-        matureSeconds: 360,
-        totalSeconds: 900,
-
-        stageCount: 1,
-        stageIcons: ['赤霞草'],
-
-        specialEnv: 'none',
-        envIcon: '',
-
-        offlineGrow: true,
-        witherSeconds: 3600,
-
-        waterEffect: 'reduce_total_10pct',
-        pestEffect: 'prevent_yield_loss_20pct',
-
-        outputItemId: 'item_chixia_cao',
-        outputMin: 3,
-        outputMax: 5,
-
-        dropSeed: true,
-        seedDropRate: 0.25,
-
-        qualityDistribution: {},
+        id: 'chixia_cao', name: '赤霞草', grade: 'ling', tier: 2, total: 7200, min: 3, max: 5, price: 120,
+        desc: '花如赤霞铺陈，性温走窜，是破境丹与淬体丹的常用药引。',
+    },
+    // ---------------- 元婴期 ----------------
+    {
+        id: 'xuanbing_shen', name: '玄冰参', grade: 'zhen', tier: 3, total: 14400, min: 4, max: 6, price: 300,
+        desc: '生在万年玄冰里的参王，一须一叶都带寒髓，大补元气。',
     },
     {
-        cropId: 'crop_shiwen_tudou',
-        cropName: '石纹土豆',
-        grade: 'ling',
-        unlockLevel: 7,
-        sortWeight: 50,
-        isOnline: true,
-        configVersion: 1,
-
-        itemCategory: '灵药',
-        module: '百草园',
-        itemType: '材料',
-        description: '百草园种植的块茎灵植，可用于丹房炼制。',
-
-        seedItemId: 'seed_shiwen_tudou',
-        seedPrice: 40,
-        seedSources: ['shop', 'harvest_drop'],
-
-        seedlingSeconds: 240,
-        growingSeconds: 480,
-        matureSeconds: 480,
-        totalSeconds: 1200,
-
-        stageCount: 1,
-        stageIcons: ['石纹土豆'],
-
-        specialEnv: 'none',
-        envIcon: '',
-
-        offlineGrow: true,
-        witherSeconds: 3600,
-
-        waterEffect: 'reduce_total_10pct',
-        pestEffect: 'prevent_yield_loss_20pct',
-
-        outputItemId: 'item_shiwen_tudou',
-        outputMin: 3,
-        outputMax: 6,
-
-        dropSeed: true,
-        seedDropRate: 0.25,
-
-        qualityDistribution: {},
+        id: 'huanxin_lan', name: '幻心兰', grade: 'zhen', tier: 3, total: 16200, min: 4, max: 6, price: 320,
+        desc: '花开时会散出幻境香气，采药人须定心才能近前。',
+    },
+    // ---------------- 化神期 ----------------
+    {
+        id: 'jiuye_huancao', name: '九叶还魂草', grade: 'zhen', tier: 4, total: 21600, min: 4, max: 7, price: 600,
+        desc: '九叶轮生，汁液可续残魂，是传说级的救命灵草。',
     },
     {
-        cropId: 'crop_yuehua_dao',
-        cropName: '月华稻',
-        grade: 'bao',
-        unlockLevel: 9,
-        sortWeight: 60,
-        isOnline: true,
-        configVersion: 1,
-
-        itemCategory: '灵药',
-        module: '百草园',
-        itemType: '材料',
-        description: '百草园种植的高阶灵稻，可用于丹房炼制。',
-
-        seedItemId: 'seed_yuehua_dao',
-        seedPrice: 60,
-        seedSources: ['shop', 'harvest_drop'],
-
-        seedlingSeconds: 360,
-        growingSeconds: 720,
-        matureSeconds: 720,
-        totalSeconds: 1800,
-
-        stageCount: 1,
-        stageIcons: ['月华稻'],
-
-        specialEnv: 'none',
-        envIcon: '',
-
-        offlineGrow: true,
-        witherSeconds: 3600,
-
-        waterEffect: 'reduce_total_10pct',
-        pestEffect: 'prevent_yield_loss_20pct',
-
-        outputItemId: 'item_yuehua_dao',
-        outputMin: 4,
-        outputMax: 7,
-
-        dropSeed: true,
-        seedDropRate: 0.2,
-
-        qualityDistribution: {},
+        id: 'chiyan_longkui', name: '赤焰龙葵', grade: 'zhen', tier: 4, total: 21600, min: 4, max: 7, price: 600,
+        desc: '叶脉如火，果似龙珠，入药后药力刚猛，善破郁结。',
+    },
+    // ---------------- 炼虚期 ----------------
+    {
+        id: 'taixu_xianteng', name: '太虚仙藤', grade: 'xian', tier: 5, total: 28800, min: 5, max: 8, price: 1200,
+        desc: '藤蔓虚空生发，触之如水，据说是仙家洞府的遗种。',
     },
     {
-        cropId: 'crop_huozao',
-        cropName: '火枣',
-        grade: 'zhen',
-        unlockLevel: 12,
-        sortWeight: 70,
-        isOnline: true,
-        configVersion: 1,
-
-        itemCategory: '灵药',
-        module: '百草园',
-        itemType: '材料',
-        description: '百草园种植的珍品灵果，可用于丹房炼制。',
-
-        seedItemId: 'seed_huozao',
-        seedPrice: 90,
-        seedSources: ['shop', 'harvest_drop'],
-
-        seedlingSeconds: 540,
-        growingSeconds: 1080,
-        matureSeconds: 1080,
-        totalSeconds: 2700,
-
-        stageCount: 1,
-        stageIcons: ['火枣'],
-
-        specialEnv: 'none',
-        envIcon: '',
-
-        offlineGrow: true,
-        witherSeconds: 3600,
-
-        waterEffect: 'reduce_total_10pct',
-        pestEffect: 'prevent_yield_loss_20pct',
-
-        outputItemId: 'item_huozao',
-        outputMin: 5,
-        outputMax: 9,
-
-        dropSeed: true,
-        seedDropRate: 0.15,
-
-        qualityDistribution: {},
+        id: 'ziwen_lingzhi', name: '紫纹灵芝', grade: 'xian', tier: 5, total: 28800, min: 5, max: 8, price: 1200,
+        desc: '灵芝盖上紫色云纹流转，百年成形，可凝练神魂。',
+    },
+    // ---------------- 合体期 ----------------
+    {
+        id: 'jiuyou_mantuo', name: '九幽曼陀罗', grade: 'xian', tier: 6, total: 32400, min: 5, max: 8, price: 1600,
+        desc: '开在九幽阴地的曼陀罗，花音能引人心魔，慎用。',
+    },
+    {
+        id: 'jinlei_zhu', name: '金雷竹', grade: 'xian', tier: 6, total: 32400, min: 5, max: 8, price: 1600,
+        desc: '竹身蕴金雷，一节一炸响，削成丹引可入破境之药。',
+    },
+    // ---------------- 大乘期 ----------------
+    {
+        id: 'jiuyao_xingchenhua', name: '九曜星辰花', grade: 'xian', tier: 7, total: 43200, min: 5, max: 9, price: 2400,
+        desc: '九瓣应九曜，夜里随星象舒展，一花可抵一炉丹。',
+    },
+    // ---------------- 渡劫 / 飞升期 ----------------
+    {
+        id: 'hundun_qinglian', name: '混沌青莲', grade: 'xian', tier: 8, total: 86400, min: 6, max: 12, price: 4800,
+        desc: '生于混沌之隙的青莲，一开一合便是一日一夜，可涤荡劫气。',
     },
 ];
+
+/** 把总时长按 20% / 40% / 40% 拆成幼苗 / 生长 / 成熟，三者相加恒等于 total */
+function phases(total: number): { seedling: number; growing: number; mature: number } {
+    const seedling = Math.round(total * 0.2);
+    const growing = Math.round(total * 0.4);
+    return { seedling, growing, mature: total - seedling - growing };
+}
+
+export const CROPS: CropConfig[] = ROWS.map((r, i) => {
+    const p = phases(r.total);
+    return {
+        cropId: 'crop_' + r.id,
+        cropName: r.name,
+        grade: r.grade,
+        unlockRealmTier: r.tier,
+        sortWeight: (i + 1) * 10,
+        isOnline: true,
+        configVersion: 1,
+
+        itemCategory: '灵药' as BagCategory,
+        module: '百草园',
+        itemType: '材料',
+        description: r.desc,
+
+        seedItemId: 'seed_' + r.id,
+        seedPrice: r.price,
+        seedSources: ['shop', 'harvest_drop'],
+
+        seedlingSeconds: p.seedling,
+        growingSeconds: p.growing,
+        matureSeconds: p.mature,
+        totalSeconds: r.total,
+
+        stageCount: 3,
+        stageIcons: [r.name],
+
+        specialEnv: 'none',
+        envIcon: '',
+
+        offlineGrow: true,
+        // 枯萎逻辑还没做，统一填 0（不枯萎）
+        witherSeconds: 0,
+
+        waterEffect: 'reduce_total_10pct',
+        pestEffect: 'prevent_yield_loss_20pct',
+
+        // 灵谷就是顶栏那个货币字段，不另建物品
+        outputItemId: r.id === 'linggu' ? 'grain' : r.id,
+        outputMin: r.min,
+        outputMax: r.max,
+
+        dropSeed: true,
+        seedDropRate: 0.3,
+
+        qualityDistribution: {},
+    };
+});
 
 /** 按种子 id 找作物配置（约定 cropId = 'crop_' + seedId） */
 export function cropOfSeed(seedId: string): CropConfig | null {
@@ -417,4 +260,3 @@ export function cropSproutSec(seedId: string): number {
     if (c && c.seedlingSeconds > 0) return c.seedlingSeconds;
     return GAME_CONFIG.cropSproutSec;
 }
-

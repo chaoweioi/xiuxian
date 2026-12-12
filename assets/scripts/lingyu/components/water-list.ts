@@ -269,7 +269,7 @@ export class WaterList {
             this.host.toast(`收竿 · 本轮共钓获 ${got} ${def.dropName}`);
         } else {
             if (player.waterBusyByOther(def.id)) {
-                this.host.toast('筑基期前只能同时垂钓一处');
+                this.host.toast('同一时间只能垂钓一处');
                 return;
             }
             if (!player.startWater(def.id)) {

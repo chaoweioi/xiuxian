@@ -1,0 +1,134 @@
+{
+  "ver": "1.0.27",
+  "importer": "image",
+  "imported": true,
+  "uuid": "711af6e9-beb1-4c53-97cc-310801189882",
+  "files": [
+    ".json",
+    ".png"
+  ],
+  "subMetas": {
+    "6c48a": {
+      "importer": "texture",
+      "uuid": "711af6e9-beb1-4c53-97cc-310801189882@6c48a",
+      "displayName": "破境丹-化神丹",
+      "id": "6c48a",
+      "name": "texture",
+      "userData": {
+        "wrapModeS": "clamp-to-edge",
+        "wrapModeT": "clamp-to-edge",
+        "imageUuidOrDatabaseUri": "711af6e9-beb1-4c53-97cc-310801189882",
+        "isUuid": true,
+        "visible": false,
+        "minfilter": "linear",
+        "magfilter": "linear",
+        "mipfilter": "none",
+        "anisotropy": 0
+      },
+      "ver": "1.0.22",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "f9941": {
+      "importer": "sprite-frame",
+      "uuid": "711af6e9-beb1-4c53-97cc-310801189882@f9941",
+      "displayName": "破境丹-化神丹",
+      "id": "f9941",
+      "name": "spriteFrame",
+      "userData": {
+        "trimThreshold": 1,
+        "rotated": false,
+        "offsetX": 0,
+        "offsetY": 0,
+        "trimX": 62,
+        "trimY": 63,
+        "width": 388,
+        "height": 386,
+        "rawWidth": 512,
+        "rawHeight": 512,
+        "borderTop": 0,
+        "borderBottom": 0,
+        "borderLeft": 0,
+        "borderRight": 0,
+        "packable": true,
+        "pixelsToUnit": 100,
+        "pivotX": 0.5,
+        "pivotY": 0.5,
+        "meshType": 0,
+        "vertices": {
+          "rawPosition": [
+            -194,
+            -193,
+            0,
+            194,
+            -193,
+            0,
+            -194,
+            193,
+            0,
+            194,
+            193,
+            0
+          ],
+          "indexes": [
+            0,
+            1,
+            2,
+            2,
+            1,
+            3
+          ],
+          "uv": [
+            62,
+            449,
+            450,
+            449,
+            62,
+            63,
+            450,
+            63
+          ],
+          "nuv": [
+            0.12109375,
+            0.123046875,
+            0.87890625,
+            0.123046875,
+            0.12109375,
+            0.876953125,
+            0.87890625,
+            0.876953125
+          ],
+          "minPos": [
+            -194,
+            -193,
+            0
+          ],
+          "maxPos": [
+            194,
+            193,
+            0
+          ]
+        },
+        "isUuid": true,
+        "imageUuidOrDatabaseUri": "711af6e9-beb1-4c53-97cc-310801189882@6c48a",
+        "atlasUuid": "",
+        "trimType": "auto"
+      },
+      "ver": "1.0.12",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "type": "sprite-frame",
+    "fixAlphaTransparencyArtifacts": false,
+    "hasAlpha": true,
+    "redirect": "711af6e9-beb1-4c53-97cc-310801189882@6c48a"
+  }
+}

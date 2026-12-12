@@ -2,7 +2,7 @@
   "ver": "1.0.27",
   "importer": "image",
   "imported": true,
-  "uuid": "9f04c7ea-ce58-4bb6-9170-14c3e1f09634",
+  "uuid": "a1c200a4-fdc6-4899-81fa-3d100b99feb0",
   "files": [
     ".json",
     ".png"
@@ -10,14 +10,14 @@
   "subMetas": {
     "6c48a": {
       "importer": "texture",
-      "uuid": "9f04c7ea-ce58-4bb6-9170-14c3e1f09634@6c48a",
-      "displayName": "元婴期区域-青木林-深处-鬼面黑檀",
+      "uuid": "a1c200a4-fdc6-4899-81fa-3d100b99feb0@6c48a",
+      "displayName": "破境丹-结金丹",
       "id": "6c48a",
       "name": "texture",
       "userData": {
         "wrapModeS": "clamp-to-edge",
         "wrapModeT": "clamp-to-edge",
-        "imageUuidOrDatabaseUri": "9f04c7ea-ce58-4bb6-9170-14c3e1f09634",
+        "imageUuidOrDatabaseUri": "a1c200a4-fdc6-4899-81fa-3d100b99feb0",
         "isUuid": true,
         "visible": false,
         "minfilter": "linear",
@@ -34,19 +34,19 @@
     },
     "f9941": {
       "importer": "sprite-frame",
-      "uuid": "9f04c7ea-ce58-4bb6-9170-14c3e1f09634@f9941",
-      "displayName": "元婴期区域-青木林-深处-鬼面黑檀",
+      "uuid": "a1c200a4-fdc6-4899-81fa-3d100b99feb0@f9941",
+      "displayName": "破境丹-结金丹",
       "id": "f9941",
       "name": "spriteFrame",
       "userData": {
         "trimThreshold": 1,
         "rotated": false,
-        "offsetX": 0,
-        "offsetY": 0,
-        "trimX": 26,
-        "trimY": 23,
-        "width": 460,
-        "height": 466,
+        "offsetX": -0.5,
+        "offsetY": 0.5,
+        "trimX": 61,
+        "trimY": 62,
+        "width": 389,
+        "height": 387,
         "rawWidth": 512,
         "rawHeight": 512,
         "borderTop": 0,
@@ -60,17 +60,17 @@
         "meshType": 0,
         "vertices": {
           "rawPosition": [
-            -230,
-            -233,
+            -194.5,
+            -193.5,
             0,
-            230,
-            -233,
+            194.5,
+            -193.5,
             0,
-            -230,
-            233,
+            -194.5,
+            193.5,
             0,
-            230,
-            233,
+            194.5,
+            193.5,
             0
           ],
           "indexes": [
@@ -82,38 +82,38 @@
             3
           ],
           "uv": [
-            26,
-            489,
-            486,
-            489,
-            26,
-            23,
-            486,
-            23
+            61,
+            450,
+            450,
+            450,
+            61,
+            63,
+            450,
+            63
           ],
           "nuv": [
-            0.05078125,
-            0.044921875,
-            0.94921875,
-            0.044921875,
-            0.05078125,
-            0.955078125,
-            0.94921875,
-            0.955078125
+            0.119140625,
+            0.123046875,
+            0.87890625,
+            0.123046875,
+            0.119140625,
+            0.87890625,
+            0.87890625,
+            0.87890625
           ],
           "minPos": [
-            -230,
-            -233,
+            -194.5,
+            -193.5,
             0
           ],
           "maxPos": [
-            230,
-            233,
+            194.5,
+            193.5,
             0
           ]
         },
         "isUuid": true,
-        "imageUuidOrDatabaseUri": "9f04c7ea-ce58-4bb6-9170-14c3e1f09634@6c48a",
+        "imageUuidOrDatabaseUri": "a1c200a4-fdc6-4899-81fa-3d100b99feb0@6c48a",
         "atlasUuid": "",
         "trimType": "auto"
       },
@@ -129,6 +129,6 @@
     "type": "sprite-frame",
     "fixAlphaTransparencyArtifacts": false,
     "hasAlpha": true,
-    "redirect": "9f04c7ea-ce58-4bb6-9170-14c3e1f09634@6c48a"
+    "redirect": "a1c200a4-fdc6-4899-81fa-3d100b99feb0@6c48a"
   }
 }

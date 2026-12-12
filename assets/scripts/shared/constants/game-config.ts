@@ -67,14 +67,11 @@ export const GAME_CONFIG = {
     breakWoodSmall: 50,
     /** 小境界突破：灵石 */
     breakStoneSmall: 30,
-    /** 小境界突破：妖丹（不需要） */
-    breakCoreSmall: 0,
     /** 大境界突破：青木 */
     breakWoodBig: 100,
     /** 大境界突破：灵石 */
     breakStoneBig: 60,
-    /** 大境界突破：妖丹 */
-    breakCoreBig: 1,
+    // 大境界突破额外还要 1 颗对应破境丹，见 breakthrough-pills.ts（不再用妖丹）
 
     /** 伐木任务：需要次数 */
     woodNeed: 10,
@@ -94,16 +91,13 @@ export const GAME_CONFIG = {
     chopCost: 5,
     /** 青木林：点「开始砍伐」消耗灵力 */
     forestStartStamina: 1,
-    /** 青木林：达到这个境界（REALMS 下标）才允许多处同时砍伐。10 = 筑基初期 */
-    forestMultiChopRealmIndex: 10,
     /** 种田消耗灵力 */
     plantCost: 10,
     /** 灵域·百草园：嫩芽阶段时长（秒） */
     cropSproutSec: 60,
     /** 灵域·百草园：生长中阶段时长（秒），过后成熟 */
     cropGrowSec: 120,
-    /** 灵域·百草园：收一株成熟作物得到的灵谷 */
-    cropHarvestGrain: 10,
+    // 收获产出不再写死「一株 +10 灵谷」，统一按 crops.ts 的 outputItemId / outputMin~Max 结算
 
     /** 开发模式下作物成熟时长（秒）：devMode 打开时所有作物都按这个速度长，方便测试 */
     devCropRipeSec: 20,

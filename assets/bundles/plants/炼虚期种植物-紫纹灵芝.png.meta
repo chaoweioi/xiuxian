@@ -2,7 +2,7 @@
   "ver": "1.0.27",
   "importer": "image",
   "imported": true,
-  "uuid": "18edfa21-4237-4125-8d37-249d2ee2e263",
+  "uuid": "5d2900ed-06da-4da4-bece-7e902f97df32",
   "files": [
     ".json",
     ".png"
@@ -10,14 +10,14 @@
   "subMetas": {
     "6c48a": {
       "importer": "texture",
-      "uuid": "18edfa21-4237-4125-8d37-249d2ee2e263@6c48a",
-      "displayName": "灵玉萝卜",
+      "uuid": "5d2900ed-06da-4da4-bece-7e902f97df32@6c48a",
+      "displayName": "炼虚期种植物-紫纹灵芝",
       "id": "6c48a",
       "name": "texture",
       "userData": {
         "wrapModeS": "clamp-to-edge",
         "wrapModeT": "clamp-to-edge",
-        "imageUuidOrDatabaseUri": "18edfa21-4237-4125-8d37-249d2ee2e263",
+        "imageUuidOrDatabaseUri": "5d2900ed-06da-4da4-bece-7e902f97df32",
         "isUuid": true,
         "visible": false,
         "minfilter": "linear",
@@ -34,19 +34,19 @@
     },
     "f9941": {
       "importer": "sprite-frame",
-      "uuid": "18edfa21-4237-4125-8d37-249d2ee2e263@f9941",
-      "displayName": "灵玉萝卜",
+      "uuid": "5d2900ed-06da-4da4-bece-7e902f97df32@f9941",
+      "displayName": "炼虚期种植物-紫纹灵芝",
       "id": "f9941",
       "name": "spriteFrame",
       "userData": {
         "trimThreshold": 1,
         "rotated": false,
-        "offsetX": 0,
+        "offsetX": -0.5,
         "offsetY": 0,
-        "trimX": 103,
-        "trimY": 23,
-        "width": 306,
-        "height": 466,
+        "trimX": 61,
+        "trimY": 62,
+        "width": 389,
+        "height": 388,
         "rawWidth": 512,
         "rawHeight": 512,
         "borderTop": 0,
@@ -60,17 +60,17 @@
         "meshType": 0,
         "vertices": {
           "rawPosition": [
-            -153,
-            -233,
+            -194.5,
+            -194,
             0,
-            153,
-            -233,
+            194.5,
+            -194,
             0,
-            -153,
-            233,
+            -194.5,
+            194,
             0,
-            153,
-            233,
+            194.5,
+            194,
             0
           ],
           "indexes": [
@@ -82,38 +82,38 @@
             3
           ],
           "uv": [
-            103,
-            489,
-            409,
-            489,
-            103,
-            23,
-            409,
-            23
+            61,
+            450,
+            450,
+            450,
+            61,
+            62,
+            450,
+            62
           ],
           "nuv": [
-            0.201171875,
-            0.044921875,
-            0.798828125,
-            0.044921875,
-            0.201171875,
-            0.955078125,
-            0.798828125,
-            0.955078125
+            0.119140625,
+            0.12109375,
+            0.87890625,
+            0.12109375,
+            0.119140625,
+            0.87890625,
+            0.87890625,
+            0.87890625
           ],
           "minPos": [
-            -153,
-            -233,
+            -194.5,
+            -194,
             0
           ],
           "maxPos": [
-            153,
-            233,
+            194.5,
+            194,
             0
           ]
         },
         "isUuid": true,
-        "imageUuidOrDatabaseUri": "18edfa21-4237-4125-8d37-249d2ee2e263@6c48a",
+        "imageUuidOrDatabaseUri": "5d2900ed-06da-4da4-bece-7e902f97df32@6c48a",
         "atlasUuid": "",
         "trimType": "auto"
       },
@@ -129,6 +129,6 @@
     "type": "sprite-frame",
     "fixAlphaTransparencyArtifacts": false,
     "hasAlpha": true,
-    "redirect": "18edfa21-4237-4125-8d37-249d2ee2e263@6c48a"
+    "redirect": "5d2900ed-06da-4da4-bece-7e902f97df32@6c48a"
   }
 }

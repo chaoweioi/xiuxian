@@ -234,6 +234,7 @@ export function buildBreakView(panel: BreakPanel) {
     pillRoot.setPosition(0, btnY + 48 + 11 + 17, 0);
     panel.costPillRoot = pillRoot;
 
+    // 第三颗是破境丹：图标随当前境界变（筑基丹/结金丹…），由 break-panel 在刷新时填
     const PILL_ICONS = ['青木', '灵石', ''];
     for (let i = 0; i < 3; i += 1) {
         const pill = new Node('pill' + i);
@@ -242,7 +243,7 @@ export function buildBreakView(panel: BreakPanel) {
         pillRoot.addChild(pill);
         pill.active = false;
 
-        // 文字前面的小图标（妖丹暂时没有图，留空）
+        // 文字前面的小图标（破境丹的图按境界动态换，建节点时先空着）
         const iconNode = new Node('icon');
         iconNode.layer = Layers.Enum.UI_2D;
         iconNode.addComponent(UITransform).setContentSize(26, 26);

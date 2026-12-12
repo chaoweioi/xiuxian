@@ -278,7 +278,7 @@ export class TopHud extends Component {
         if (kind === 'grain') {
             // 灵谷用 bundles/plants 下的作物图，和百草园里长的是同一张
             sp.trim = true;
-            this.loadBundleFrame('灵谷', (frame) => {
+            this.loadBundleFrame('炼气期种植物-灵谷', (frame) => {
                 if (!frame || !sp.isValid) return;
                 sp.spriteFrame = frame;
                 const r = frame.rect;

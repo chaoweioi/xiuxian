@@ -39,60 +39,11 @@
           },
           "miniGame": {
             "fallbackOptions": {
-              "isRemote": false,
+              "isRemote": true,
               "compressionType": "merge_dep"
             },
-            "configMode": "overwrite",
-            "overwriteSettings": {
-              "wechatgame": {
-                "isRemote": false,
-                "compressionType": "subpackage"
-              },
-              "alipay-mini-game": {
-                "isRemote": false,
-                "compressionType": "merge_dep"
-              },
-              "bytedance-mini-game": {
-                "isRemote": false,
-                "compressionType": "merge_dep"
-              },
-              "fb-instant-games": {
-                "isRemote": false,
-                "compressionType": "merge_dep"
-              },
-              "honor-mini-game": {
-                "isRemote": false,
-                "compressionType": "merge_dep"
-              },
-              "huawei-quick-game": {
-                "isRemote": false,
-                "compressionType": "merge_dep"
-              },
-              "migu-mini-game": {
-                "isRemote": false,
-                "compressionType": "merge_dep"
-              },
-              "oppo-mini-game": {
-                "isRemote": false,
-                "compressionType": "merge_dep"
-              },
-              "taobao-mini-game": {
-                "isRemote": false,
-                "compressionType": "merge_dep"
-              },
-              "vivo-mini-game": {
-                "isRemote": false,
-                "compressionType": "merge_dep"
-              },
-              "xiaomi-quick-game": {
-                "isRemote": false,
-                "compressionType": "merge_dep"
-              },
-              "openpaas": {
-                "isRemote": false,
-                "compressionType": "merge_dep"
-              }
-            }
+            "configMode": "fallback",
+            "overwriteSettings": {}
           }
         }
       }

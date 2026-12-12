@@ -1,0 +1,134 @@
+{
+  "ver": "1.0.27",
+  "importer": "image",
+  "imported": true,
+  "uuid": "b44ce3e2-f4f1-45a9-ad65-8c2a3396f6cf",
+  "files": [
+    ".json",
+    ".png"
+  ],
+  "subMetas": {
+    "6c48a": {
+      "importer": "texture",
+      "uuid": "b44ce3e2-f4f1-45a9-ad65-8c2a3396f6cf@6c48a",
+      "displayName": "合体期种植物-九幽曼陀罗",
+      "id": "6c48a",
+      "name": "texture",
+      "userData": {
+        "wrapModeS": "clamp-to-edge",
+        "wrapModeT": "clamp-to-edge",
+        "imageUuidOrDatabaseUri": "b44ce3e2-f4f1-45a9-ad65-8c2a3396f6cf",
+        "isUuid": true,
+        "visible": false,
+        "minfilter": "linear",
+        "magfilter": "linear",
+        "mipfilter": "none",
+        "anisotropy": 0
+      },
+      "ver": "1.0.22",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "f9941": {
+      "importer": "sprite-frame",
+      "uuid": "b44ce3e2-f4f1-45a9-ad65-8c2a3396f6cf@f9941",
+      "displayName": "合体期种植物-九幽曼陀罗",
+      "id": "f9941",
+      "name": "spriteFrame",
+      "userData": {
+        "trimThreshold": 1,
+        "rotated": false,
+        "offsetX": 0,
+        "offsetY": 0,
+        "trimX": 89,
+        "trimY": 61,
+        "width": 334,
+        "height": 390,
+        "rawWidth": 512,
+        "rawHeight": 512,
+        "borderTop": 0,
+        "borderBottom": 0,
+        "borderLeft": 0,
+        "borderRight": 0,
+        "packable": true,
+        "pixelsToUnit": 100,
+        "pivotX": 0.5,
+        "pivotY": 0.5,
+        "meshType": 0,
+        "vertices": {
+          "rawPosition": [
+            -167,
+            -195,
+            0,
+            167,
+            -195,
+            0,
+            -167,
+            195,
+            0,
+            167,
+            195,
+            0
+          ],
+          "indexes": [
+            0,
+            1,
+            2,
+            2,
+            1,
+            3
+          ],
+          "uv": [
+            89,
+            451,
+            423,
+            451,
+            89,
+            61,
+            423,
+            61
+          ],
+          "nuv": [
+            0.173828125,
+            0.119140625,
+            0.826171875,
+            0.119140625,
+            0.173828125,
+            0.880859375,
+            0.826171875,
+            0.880859375
+          ],
+          "minPos": [
+            -167,
+            -195,
+            0
+          ],
+          "maxPos": [
+            167,
+            195,
+            0
+          ]
+        },
+        "isUuid": true,
+        "imageUuidOrDatabaseUri": "b44ce3e2-f4f1-45a9-ad65-8c2a3396f6cf@6c48a",
+        "atlasUuid": "",
+        "trimType": "auto"
+      },
+      "ver": "1.0.12",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "type": "sprite-frame",
+    "fixAlphaTransparencyArtifacts": false,
+    "hasAlpha": true,
+    "redirect": "b44ce3e2-f4f1-45a9-ad65-8c2a3396f6cf@6c48a"
+  }
+}

@@ -2,7 +2,7 @@
   "ver": "1.0.27",
   "importer": "image",
   "imported": true,
-  "uuid": "2ba699d5-6474-491d-abc8-2b2447ca8fa5",
+  "uuid": "e8fe309f-9981-494f-b2f2-41cddc3dae7c",
   "files": [
     ".json",
     ".png"
@@ -10,14 +10,14 @@
   "subMetas": {
     "6c48a": {
       "importer": "texture",
-      "uuid": "2ba699d5-6474-491d-abc8-2b2447ca8fa5@6c48a",
-      "displayName": "化神期区域-青木林-焦土崖-雷击鬼木",
+      "uuid": "e8fe309f-9981-494f-b2f2-41cddc3dae7c@6c48a",
+      "displayName": "元婴期种植物-玄冰参",
       "id": "6c48a",
       "name": "texture",
       "userData": {
         "wrapModeS": "clamp-to-edge",
         "wrapModeT": "clamp-to-edge",
-        "imageUuidOrDatabaseUri": "2ba699d5-6474-491d-abc8-2b2447ca8fa5",
+        "imageUuidOrDatabaseUri": "e8fe309f-9981-494f-b2f2-41cddc3dae7c",
         "isUuid": true,
         "visible": false,
         "minfilter": "linear",
@@ -34,19 +34,19 @@
     },
     "f9941": {
       "importer": "sprite-frame",
-      "uuid": "2ba699d5-6474-491d-abc8-2b2447ca8fa5@f9941",
-      "displayName": "化神期区域-青木林-焦土崖-雷击鬼木",
+      "uuid": "e8fe309f-9981-494f-b2f2-41cddc3dae7c@f9941",
+      "displayName": "元婴期种植物-玄冰参",
       "id": "f9941",
       "name": "spriteFrame",
       "userData": {
         "trimThreshold": 1,
         "rotated": false,
         "offsetX": -0.5,
-        "offsetY": 0,
-        "trimX": 51,
-        "trimY": 23,
-        "width": 409,
-        "height": 466,
+        "offsetY": 0.5,
+        "trimX": 70,
+        "trimY": 61,
+        "width": 371,
+        "height": 389,
         "rawWidth": 512,
         "rawHeight": 512,
         "borderTop": 0,
@@ -60,17 +60,17 @@
         "meshType": 0,
         "vertices": {
           "rawPosition": [
-            -204.5,
-            -233,
+            -185.5,
+            -194.5,
             0,
-            204.5,
-            -233,
+            185.5,
+            -194.5,
             0,
-            -204.5,
-            233,
+            -185.5,
+            194.5,
             0,
-            204.5,
-            233,
+            185.5,
+            194.5,
             0
           ],
           "indexes": [
@@ -82,38 +82,38 @@
             3
           ],
           "uv": [
-            51,
-            489,
-            460,
-            489,
-            51,
-            23,
-            460,
-            23
+            70,
+            451,
+            441,
+            451,
+            70,
+            62,
+            441,
+            62
           ],
           "nuv": [
-            0.099609375,
-            0.044921875,
-            0.8984375,
-            0.044921875,
-            0.099609375,
-            0.955078125,
-            0.8984375,
-            0.955078125
+            0.13671875,
+            0.12109375,
+            0.861328125,
+            0.12109375,
+            0.13671875,
+            0.880859375,
+            0.861328125,
+            0.880859375
           ],
           "minPos": [
-            -204.5,
-            -233,
+            -185.5,
+            -194.5,
             0
           ],
           "maxPos": [
-            204.5,
-            233,
+            185.5,
+            194.5,
             0
           ]
         },
         "isUuid": true,
-        "imageUuidOrDatabaseUri": "2ba699d5-6474-491d-abc8-2b2447ca8fa5@6c48a",
+        "imageUuidOrDatabaseUri": "e8fe309f-9981-494f-b2f2-41cddc3dae7c@6c48a",
         "atlasUuid": "",
         "trimType": "auto"
       },
@@ -129,6 +129,6 @@
     "type": "sprite-frame",
     "fixAlphaTransparencyArtifacts": false,
     "hasAlpha": true,
-    "redirect": "2ba699d5-6474-491d-abc8-2b2447ca8fa5@6c48a"
+    "redirect": "e8fe309f-9981-494f-b2f2-41cddc3dae7c@6c48a"
   }
 }

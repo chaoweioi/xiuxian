@@ -345,7 +345,7 @@ export class ForestList {
             this.host.toast(`本轮结束 · 共砍伐 ${got} ${def.dropName}`);
         } else {
             if (player.forestBusyByOther(def.id)) {
-                this.host.toast('筑基期前只能同时砍伐一处');
+                this.host.toast('同一时间只能砍伐一处');
                 return;
             }
             if (!player.startForest(def.id)) {
