@@ -11,10 +11,10 @@ import {
 } from 'cc';
 import { colorOf, withAlpha, COLOR_HEX } from '../../shared/constants/game-colors';
 import { player } from '../../shared/services/player-state';
-import { SEEDS } from '../../shared/constants/seeds';
 import { MATERIAL_ITEMS, BAG_CATEGORIES, BagCategory } from '../../shared/constants/items';
 import { AddLabelFn, LoadPlantFrameFn } from '../types/lingyu-types';
 import { attachOverlay } from './overlay';
+import { loadBundleFrame } from '../../shared/services/bundle-frames';
 
 export interface BagHost {
     page: Node;
@@ -46,6 +46,8 @@ interface BagEntry {
     plant?: string;
     /** resources/icon 下的图标名 */
     icon?: string;
+    /** bundles/icons 下的图名（丹药这类） */
+    bundleIcon?: string;
     /** 无美术时的占位色 */
     colorKey?: keyof typeof COLOR_HEX;
 }
@@ -54,23 +56,16 @@ function materialCount(id: string): number {
     return player.itemCount(id);
 }
 
-/** 当前拥有的物品（数量为 0 的不列），按分类过滤 */
+/** 当前拥有的物品（数量为 0 的不列），按分类过滤；种子不进背包，只在下地时的「选择种子」里出现 */
 function entriesOf(category: BagCategory): BagEntry[] {
     const all: BagEntry[] = [];
 
-    // 种子按产地归到「灵药」
-    for (const s of SEEDS) {
-        const n = player.seeds[s.id] || 0;
-        if (n > 0) {
-            all.push({ id: 'seed_' + s.id, name: s.name, category: '灵药', count: n, plant: s.crop });
-        }
-    }
     for (const it of MATERIAL_ITEMS) {
         const n = materialCount(it.id);
         if (n > 0) {
             all.push({
                 id: it.id, name: it.name, category: it.category, count: n,
-                plant: it.plant, icon: it.icon, colorKey: it.colorKey,
+                plant: it.plant, icon: it.icon, bundleIcon: it.bundleIcon, colorKey: it.colorKey,
             });
         }
     }
@@ -322,7 +317,13 @@ function addItem(host: BagHost, parent: Node, e: BagEntry, x: number, y: number)
         item.getComponent(UITransform)!.setContentSize(w * k, h * k);
     };
 
-    if (e.plant) {
+    if (e.bundleIcon) {
+        loadBundleFrame(`icons/${e.bundleIcon}`, (frame) => {
+            if (!frame || !item.isValid) return;
+            sp.spriteFrame = frame;
+            fit(frame.rect.width, frame.rect.height);
+        });
+    } else if (e.plant) {
         host.loadPlantFrame(e.plant, (frame) => {
             if (!frame || !item.isValid) return;
             sp.spriteFrame = frame;
