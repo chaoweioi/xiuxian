@@ -10,6 +10,19 @@ export const GAME_CONFIG = {
     devMode: true,
 
     /**
+     * 微信云开发环境 ID（云存档用）。
+     * 留空 = 不启用云存档；devMode 打开时也默认不连云（调试状态会被云档覆盖）。
+     * 正式包填形如 'prod-xxxxxxxx' 的环境 ID，并在云开发控制台建好 saves / saves_bak 集合。
+     */
+    cloudEnv: 'cloud1-d0g5sqs0w459f6dbb',
+
+    /**
+     * 开发期联调云存档：devMode 打开时，只有把这里也打开才会连云。
+     * 打开后本地调试状态可能被云档覆盖，测完记得关。
+     */
+    debugCloud: true,
+
+    /**
      * 调试开关：固定「炼气三层 + 修为满 + 材料足」，方便反复测突破演出
      * 只在 devMode 打开时生效
      */

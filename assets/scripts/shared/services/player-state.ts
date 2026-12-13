@@ -68,6 +68,8 @@ interface SaveData {
     craftingCost?: Array<{ id: string; count: number }>;
     /** 通用材料背包 */
     items?: Record<string, number>;
+    /** 本次落盘的时间戳（云存档比新旧用；老存档没有就是 0） */
+    savedAt?: number;
 }
 
 /** 一次突破的前后对比数据，给结算面板用 */
@@ -684,14 +686,17 @@ class PlayerState {
         const gained = due - st.round;
         for (let i = 0; i < gained; i += 1) {
             this.addItem(a.dropItemId, 1);
-            if (Math.random() < a.critRate) this.addItem(a.rareItemId, 1);
+            // 稀有掉落用确定性骰子：同一份产出（区域 + 序号）永远同一个结果，
+            // 这样「结算 → 回滚 → 重算」是幂等的，不会因为杀进程重摇而白得稀有物
+            if (this.rollCrit(a.id, st.round + i, a.critRate)) this.addItem(a.rareItemId, 1);
         }
         // 砍下一份木材 = 一次砍伐，计入仙府的每日「伐木」任务（跨天先重置再累加）
         this.ensureDailyTasks();
         this.woodTimes += gained;
         st.round = due;
         if (st.round >= cap) st.since = null;
-        this.save();
+        // 这些字段都能由 since/round 重新推导，不急着落盘，交给 GlobalRoot 的 flush
+        this.markDirty();
     }
 
     /** 所有区域一起结算（进游戏时清一遍离线产出） */
@@ -809,11 +814,12 @@ class PlayerState {
         const gained = due - st.round;
         for (let i = 0; i < gained; i += 1) {
             this.addItem(a.dropItemId, 1);
-            if (Math.random() < a.critRate) this.addItem(a.rareItemId, 1);
+            // 同上：确定性骰子，保证重算结果一致
+            if (this.rollCrit(a.id, st.round + i, a.critRate)) this.addItem(a.rareItemId, 1);
         }
         st.round = due;
         if (st.round >= cap) st.since = null;
-        this.save();
+        this.markDirty();
     }
 
     /** 所有水域一起结算（进游戏时补离线钓获） */
@@ -1018,7 +1024,40 @@ class PlayerState {
 
     // ---------------------------------------------------------------- 存档
 
-    save() {
+    /**
+     * 确定性骰子：同一个 seed 永远得到同一个 [0,1) 结果。
+     * 用在 settle 这类「同一段区间可能被反复重算」的产出上——
+     * 如果用 Math.random，重启重算会重摇，既不等价也留了杀进程刷稀有物的口子。
+     */
+    private rollCrit(areaId: string, index: number, rate: number): boolean {
+        if (rate <= 0) return false;
+        const s = `${areaId}#${index}`;
+        let h = 2166136261 >>> 0; // FNV-1a 32 位
+        for (let i = 0; i < s.length; i += 1) {
+            h ^= s.charCodeAt(i);
+            h = Math.imul(h, 16777619) >>> 0;
+        }
+        return h / 4294967296 < rate;
+    }
+
+    /** 上一次真正落盘的时间（0 = 老存档没有这个字段） */
+    savedAt = 0;
+    /** 脏标记：settle 这类高频路径只标脏，由 flush 统一落盘 */
+    private dirty = false;
+    /** 落盘成功后的回调（云同步挂在这个口子上） */
+    private savedCbs: Array<() => void> = [];
+
+    /** 注册「已落盘」回调；返回取消函数 */
+    onSaved(cb: () => void): () => void {
+        this.savedCbs.push(cb);
+        return () => {
+            const i = this.savedCbs.indexOf(cb);
+            if (i >= 0) this.savedCbs.splice(i, 1);
+        };
+    }
+
+    /** 把当前状态序列化成存档 JSON（本地落盘与云上传共用这一份） */
+    serialize(): string {
         this.syncStamina();
         const data: SaveData = {
             ver: SAVE_VERSION,
@@ -1049,19 +1088,78 @@ class PlayerState {
             craftingStartAt: this.craftingStartAt,
             craftingCost: this.craftingCost.map((c) => ({ id: c.id, count: c.count })),
             items: { ...this.items },
+            savedAt: Date.now(),
         };
+        return JSON.stringify(data);
+    }
+
+    /** 只知道「有变化了」：高频路径（settle）用它，由 flush 合并落盘 */
+    markDirty() {
+        this.dirty = true;
+    }
+
+    /** 脏了才真正写盘；没脏直接返回，因此可以放心每帧调 */
+    flush() {
+        if (!this.dirty) return;
+        this.dirty = false;
+        this.saveNow();
+    }
+
+    /** 立即序列化并写盘（关键节点用：突破、开炉/停炉、种植收获、消费、切后台） */
+    saveNow() {
+        this.dirty = false;
+        let raw: string;
         try {
-            sys.localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+            raw = this.serialize();
+        } catch (e) {
+            return;
+        }
+        try {
+            sys.localStorage.setItem(SAVE_KEY, raw);
+            this.savedAt = Date.now();
         } catch (e) {
             // 存储不可用时忽略
+            return;
+        }
+        for (const cb of this.savedCbs) {
+            try {
+                cb();
+            } catch (e) {
+                // 回调异常不影响存档
+            }
         }
     }
 
+    /** 兼容旧调用点：等同 saveNow() */
+    save() {
+        this.saveNow();
+    }
+
+    /** 读本地存档并应用（构造时调一次） */
     private load() {
+        let raw: string | null = null;
         try {
-            const raw = sys.localStorage.getItem(SAVE_KEY);
-            if (!raw) return;
-            const d = JSON.parse(raw) as SaveData;
+            raw = sys.localStorage.getItem(SAVE_KEY);
+        } catch (e) {
+            return;
+        }
+        if (!raw) return;
+        let d: SaveData;
+        try {
+            d = JSON.parse(raw) as SaveData;
+        } catch (e) {
+            return; // 数据损坏时用默认值
+        }
+        this.applySave(d);
+    }
+
+    /**
+     * 把一份存档对象应用到当前状态。
+     * 本地读档与云端拉取共用这一套「赋值 + 迁移 + 收尾」，云端不再单独维护迁移逻辑。
+     */
+    applySave(d: SaveData) {
+        try {
+            if (typeof d.savedAt === 'number') this.savedAt = d.savedAt;
 
             if (typeof d.exp === 'number') this.exp = d.exp;
             if (typeof d.stone === 'number') this.stone = d.stone;

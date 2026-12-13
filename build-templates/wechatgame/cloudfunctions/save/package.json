@@ -1,0 +1,9 @@
+{
+    "name": "save",
+    "version": "1.0.0",
+    "description": "云存档：pull / push + 快照",
+    "main": "index.js",
+    "dependencies": {
+        "wx-server-sdk": "~2.6.3"
+    }
+}
