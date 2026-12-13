@@ -21,6 +21,7 @@ import { itemByName } from '../../shared/constants/items';
 import { realmTierIndex, realmTierLabel } from '../../shared/constants/realms';
 import { tierOfMaterial, materialTierLabel, UNKNOWN_TIER } from '../../shared/constants/material-tier';
 import { breakPillFor } from '../../shared/constants/breakthrough-pills';
+import { cloudSave } from '../../shared/services/cloud-save';
 
 /** 丹方里写的是鱼种短名（灵须小鲫…），实际图在 bundles/plants 下用长文件名：做个短名→图名映射 */
 const FISH_ART: Record<string, string> = (() => {
@@ -751,6 +752,8 @@ export class DanfangList {
         if (!player.finishCraft()) return;
         player.addItem(def.output.id, def.output.count);
         player.save();
+        // 关键节点：立刻云端备份一次（不等合并窗口）
+        cloudSave.push('craft', true);
 
         this.host.flyPill(def.icon || null, def.name, def.output.count);
 

@@ -4,8 +4,12 @@ import {
 import { colorOf } from '../constants/game-colors';
 import { player } from '../services/player-state';
 import { buffs } from '../services/buffs';
+import { cloudSave } from '../services/cloud-save';
 
 const { ccclass } = _decorator;
+
+/** 落盘合并间隔（秒）：settle 只标脏，这里 1 秒最多真正写一次 */
+const FLUSH_INTERVAL = 1;
 
 /**
  * 常驻根节点脚本
@@ -17,6 +21,10 @@ export class GlobalRoot extends Component {
     private bg: Node | null = null;
     /** 青木林结算的节流计时 */
     private forestTimer = 0;
+    /** 落盘合并计时（秒） */
+    private flushTimer = 0;
+    /** player.onSaved 的取消函数 */
+    private offSaved: (() => void) | null = null;
 
     onLoad() {
         const scene = director.getScene();
@@ -34,16 +42,38 @@ export class GlobalRoot extends Component {
 
         // 切后台/退出前保存一次，防止本次挂机时间丢失
         game.on(Game.EVENT_HIDE, this.onHide, this);
+        game.on(Game.EVENT_SHOW, this.onShow, this);
+
+        // 云存档：init + 启动拉取（异步，不挡启动）；本地落盘后进合并窗口上传
+        cloudSave.init();
+        void cloudSave.pull().then((r) => {
+            if (r.reason === 'applied') {
+                console.log('[GlobalRoot] 已采用云端存档，重新进入页面生效');
+            } else if (r.reason === 'cloud-newer') {
+                console.log('[GlobalRoot] 云端存档比本地新，下次冷启动会采用');
+            }
+        });
+        this.offSaved = player.onSaved(() => cloudSave.markDirty('save'));
     }
 
     onDestroy() {
         view.off('canvas-resize', this.resizeBg, this);
         game.off(Game.EVENT_HIDE, this.onHide, this);
+        game.off(Game.EVENT_SHOW, this.onShow, this);
+        if (this.offSaved) this.offSaved();
+        // 销毁前把没落盘的脏数据写掉
+        player.flush();
     }
 
-    /** 切后台：保存进度 */
+    /** 切后台：立即落盘（这是最不能丢的一刻），并强制上传一次 */
     private onHide() {
-        player.save();
+        player.saveNow();
+        cloudSave.push('hide', true);
+    }
+
+    /** 回到前台：补传上次没发出去的存档 */
+    private onShow() {
+        cloudSave.flushPending();
     }
 
     /**
@@ -56,6 +86,14 @@ export class GlobalRoot extends Component {
         this.forestTimer = 0;
         player.settleForests();
         player.settleWaters();
+
+        // settle 只标脏（产出可以由时间戳重算），这里合并落盘：
+        // 1 秒最多写一次，避免「每份产出一次全量写盘」和回前台时的连写尖峰
+        this.flushTimer += 0.25;
+        if (this.flushTimer >= FLUSH_INTERVAL) {
+            this.flushTimer = 0;
+            player.flush();
+        }
     }
 
     private buildBackground() {

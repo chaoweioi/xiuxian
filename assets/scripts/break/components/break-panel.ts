@@ -8,6 +8,7 @@ import { player, BreakResult } from '../../shared/services/player-state';
 import { isBigBreak, REALMS } from '../../shared/constants/realms';
 import { BreakPillDef } from '../../shared/constants/breakthrough-pills';
 import { loadBundleFrame } from '../../shared/services/bundle-frames';
+import { cloudSave } from '../../shared/services/cloud-save';
 import {
     BAR_W, BAR_H, FORMATION_SIZE, CHAR_W, CHAR_H, SPIN_DEG_PER_SEC, WAVE_SIZE, TOP_SHIFT,
 } from '../constants/break-layout';
@@ -124,6 +125,8 @@ export class BreakPanel extends Component {
             this.toast('突破失败');
             return;
         }
+        // 关键节点：立刻云端备份一次（不等合并窗口）
+        cloudSave.push('break', true);
 
         this.busy = true;
         this.playBreakFx(res);

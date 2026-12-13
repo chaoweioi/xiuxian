@@ -6,7 +6,19 @@
   "files": [],
   "subMetas": {},
   "userData": {
-    "bundleFilterConfig": [],
+    "bundleFilterConfig": [
+      {
+        "range": "include",
+        "type": "url",
+        "patchOption": {
+          "patchType": "glob",
+          "value": "db://assets/bundles/**/*"
+        },
+        "assets": [
+          ""
+        ]
+      }
+    ],
     "isBundle": true
   }
 }
