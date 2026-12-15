@@ -22,7 +22,7 @@ export class NewsList {
         card.setPosition(0, -(CARD_H + CARD_GAP + CARD2_H + CARD_GAP + CARD3_H + CARD_GAP), 0);
 
         const cg = card.addComponent(Graphics);
-        cg.fillColor = withAlpha(Color.WHITE, 215);
+        cg.fillColor = withAlpha(colorOf('cardBg'), 215);
         cg.roundRect(-CARD_W / 2, -CARD4_H, CARD_W, CARD4_H, 26);
         cg.fill();
         cg.lineWidth = 1.5;

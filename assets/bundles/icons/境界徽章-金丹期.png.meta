@@ -2,7 +2,7 @@
   "ver": "1.0.27",
   "importer": "image",
   "imported": true,
-  "uuid": "ab872dd0-0ccc-47e8-9593-30ce4505fdcd",
+  "uuid": "e2ab891e-3e76-4d4a-9a47-3443ecdcf9b2",
   "files": [
     ".json",
     ".png"
@@ -10,14 +10,14 @@
   "subMetas": {
     "6c48a": {
       "importer": "texture",
-      "uuid": "ab872dd0-0ccc-47e8-9593-30ce4505fdcd@6c48a",
-      "displayName": "炼气期徽章",
+      "uuid": "e2ab891e-3e76-4d4a-9a47-3443ecdcf9b2@6c48a",
+      "displayName": "境界徽章-金丹期",
       "id": "6c48a",
       "name": "texture",
       "userData": {
         "wrapModeS": "clamp-to-edge",
         "wrapModeT": "clamp-to-edge",
-        "imageUuidOrDatabaseUri": "ab872dd0-0ccc-47e8-9593-30ce4505fdcd",
+        "imageUuidOrDatabaseUri": "e2ab891e-3e76-4d4a-9a47-3443ecdcf9b2",
         "isUuid": true,
         "visible": false,
         "minfilter": "linear",
@@ -34,21 +34,21 @@
     },
     "f9941": {
       "importer": "sprite-frame",
-      "uuid": "ab872dd0-0ccc-47e8-9593-30ce4505fdcd@f9941",
-      "displayName": "炼气期徽章",
+      "uuid": "e2ab891e-3e76-4d4a-9a47-3443ecdcf9b2@f9941",
+      "displayName": "境界徽章-金丹期",
       "id": "f9941",
       "name": "spriteFrame",
       "userData": {
         "trimThreshold": 1,
         "rotated": false,
         "offsetX": 0,
-        "offsetY": 0,
-        "trimX": 0,
-        "trimY": 1,
-        "width": 128,
-        "height": 126,
-        "rawWidth": 128,
-        "rawHeight": 128,
+        "offsetY": -0.5,
+        "trimX": 61,
+        "trimY": 64,
+        "width": 390,
+        "height": 385,
+        "rawWidth": 512,
+        "rawHeight": 512,
         "borderTop": 0,
         "borderBottom": 0,
         "borderLeft": 0,
@@ -60,17 +60,17 @@
         "meshType": 0,
         "vertices": {
           "rawPosition": [
-            -64,
-            -63,
+            -195,
+            -192.5,
             0,
-            64,
-            -63,
+            195,
+            -192.5,
             0,
-            -64,
-            63,
+            -195,
+            192.5,
             0,
-            64,
-            63,
+            195,
+            192.5,
             0
           ],
           "indexes": [
@@ -82,38 +82,38 @@
             3
           ],
           "uv": [
-            0,
-            127,
-            128,
-            127,
-            0,
-            1,
-            128,
-            1
+            61,
+            448,
+            451,
+            448,
+            61,
+            63,
+            451,
+            63
           ],
           "nuv": [
-            0,
-            0.0078125,
-            1,
-            0.0078125,
-            0,
-            0.9921875,
-            1,
-            0.9921875
+            0.119140625,
+            0.123046875,
+            0.880859375,
+            0.123046875,
+            0.119140625,
+            0.875,
+            0.880859375,
+            0.875
           ],
           "minPos": [
-            -64,
-            -63,
+            -195,
+            -192.5,
             0
           ],
           "maxPos": [
-            64,
-            63,
+            195,
+            192.5,
             0
           ]
         },
         "isUuid": true,
-        "imageUuidOrDatabaseUri": "ab872dd0-0ccc-47e8-9593-30ce4505fdcd@6c48a",
+        "imageUuidOrDatabaseUri": "e2ab891e-3e76-4d4a-9a47-3443ecdcf9b2@6c48a",
         "atlasUuid": "",
         "trimType": "auto"
       },
@@ -129,6 +129,6 @@
     "type": "sprite-frame",
     "fixAlphaTransparencyArtifacts": false,
     "hasAlpha": true,
-    "redirect": "ab872dd0-0ccc-47e8-9593-30ce4505fdcd@6c48a"
+    "redirect": "e2ab891e-3e76-4d4a-9a47-3443ecdcf9b2@6c48a"
   }
 }

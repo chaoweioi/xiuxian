@@ -47,14 +47,24 @@ export const COLOR_HEX = {
     demonCore: '#8E6BAF',
     /** 灵力条填充：通透青绿 */
     stamBarFill: '#6FBF73',
-    /** 灵力条底槽：极浅灰白 */
-    stamTrack: '#F4F8F4',
+    /** 灵力条底槽：浅灰绿（比底色略深一档，条形轮廓更清楚） */
+    stamTrack: '#D2DFD6',
     /** 灵力数值文字：深青 */
     stamText: '#2F4F4F',
     /** 青木林：开始砍伐按钮（青绿） */
     chopStart: '#2FB394',
     /** 青木林：停止按钮（橙） */
     chopStop: '#E0893C',
+    /** 种子背包：未解锁种子的灰色 */
+    seedLocked: '#9AA0A3',
+    /** 卡片 / 面板底（浅色=白，暗色=深灰蓝）；半透明感由调用处的 alpha 决定 */
+    cardBg: '#FFFFFF',
+    /** 按钮底（浅色=白，暗色=低饱和灰蓝） */
+    btnBg: '#FFFFFF',
+    /** 彩色强调底上的文字/图标（两种模式都保持白） */
+    onAccent: '#FFFFFF',
+    /** 打坐底图遮罩（浅色=薄白提亮，暗色=深蓝压夜景） */
+    veil: '#FFFFFF',
 };
 
 /** '#RRGGBB' → cc.Color */
@@ -75,3 +85,4 @@ export function colorOf(key: keyof typeof COLOR_HEX, alpha = 255): Color {
 export function withAlpha(c: Color, a: number): Color {
     return new Color(c.r, c.g, c.b, a);
 }
+

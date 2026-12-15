@@ -37,6 +37,8 @@ export interface CropConfig {
     seedItemId: string;
     /** 种子价格（灵石） */
     seedPrice: number;
+    /** 种一株消耗的灵力 */
+    plantStamina: number;
     /** 种子获取途径，如 shop / harvest_drop */
     seedSources: string[];
 
@@ -98,86 +100,106 @@ interface CropRow {
     /** 单株产量区间 */
     min: number;
     max: number;
+    /** 种一株消耗的灵力 */
+    stamina: number;
     /** 种子价格（灵石） */
-    price: number;
+    seedPrice:number;
+    /** 收获后的价格（灵石） */
+    yieldPrice: number;
     desc: string;
 }
 
 /** 16 种作物：境界从低到高，同境界一短一长（顺序即 sortWeight 顺序） */
 const ROWS: CropRow[] = [
     // ---------------- 炼气期 ----------------
-    {
-        id: 'linggu', name: '灵谷', grade: 'fan', tier: 0, total: 300, min: 2, max: 4, price: 10,
-        desc: '百草园最基础的灵植，熟得快、收成稳，顶栏的灵谷就是它。',
-    },
-    {
-        id: 'qingyu_luobo', name: '青玉萝卜', grade: 'fan', tier: 0, total: 600, min: 2, max: 5, price: 16,
-        desc: '通体青玉色的灵萝卜，根茎入药，是回灵丹的主料。',
-    },
-    // ---------------- 筑基期 ----------------
-    {
-        id: 'yuehua_dao', name: '月华稻', grade: 'ling', tier: 1, total: 1800, min: 4, max: 7, price: 40,
-        desc: '夜里泛着月光的灵稻，米粒饱含月华，煮食可养神。',
-    },
-    {
-        id: 'lushui_bohe', name: '露水薄荷', grade: 'ling', tier: 1, total: 2400, min: 3, max: 5, price: 45,
-        desc: '叶面常凝露水的薄荷，清凉醒神，清心丹少不了它。',
-    },
-    // ---------------- 金丹期 ----------------
-    {
-        id: 'binglian_ou', name: '冰莲藕', grade: 'ling', tier: 2, total: 3600, min: 4, max: 6, price: 80,
-        desc: '长在寒潭冰莲下的藕节，入口生寒，能压住丹火的燥性。',
-    },
-    {
-        id: 'chixia_cao', name: '赤霞草', grade: 'ling', tier: 2, total: 7200, min: 3, max: 5, price: 120,
-        desc: '花如赤霞铺陈，性温走窜，是破境丹与淬体丹的常用药引。',
-    },
-    // ---------------- 元婴期 ----------------
-    {
-        id: 'xuanbing_shen', name: '玄冰参', grade: 'zhen', tier: 3, total: 14400, min: 4, max: 6, price: 300,
-        desc: '生在万年玄冰里的参王，一须一叶都带寒髓，大补元气。',
-    },
-    {
-        id: 'huanxin_lan', name: '幻心兰', grade: 'zhen', tier: 3, total: 16200, min: 4, max: 6, price: 320,
-        desc: '花开时会散出幻境香气，采药人须定心才能近前。',
-    },
-    // ---------------- 化神期 ----------------
-    {
-        id: 'jiuye_huancao', name: '九叶还魂草', grade: 'zhen', tier: 4, total: 21600, min: 4, max: 7, price: 600,
-        desc: '九叶轮生，汁液可续残魂，是传说级的救命灵草。',
-    },
-    {
-        id: 'chiyan_longkui', name: '赤焰龙葵', grade: 'zhen', tier: 4, total: 21600, min: 4, max: 7, price: 600,
-        desc: '叶脉如火，果似龙珠，入药后药力刚猛，善破郁结。',
-    },
-    // ---------------- 炼虚期 ----------------
-    {
-        id: 'taixu_xianteng', name: '太虚仙藤', grade: 'xian', tier: 5, total: 28800, min: 5, max: 8, price: 1200,
-        desc: '藤蔓虚空生发，触之如水，据说是仙家洞府的遗种。',
-    },
-    {
-        id: 'ziwen_lingzhi', name: '紫纹灵芝', grade: 'xian', tier: 5, total: 28800, min: 5, max: 8, price: 1200,
-        desc: '灵芝盖上紫色云纹流转，百年成形，可凝练神魂。',
-    },
-    // ---------------- 合体期 ----------------
-    {
-        id: 'jiuyou_mantuo', name: '九幽曼陀罗', grade: 'xian', tier: 6, total: 32400, min: 5, max: 8, price: 1600,
-        desc: '开在九幽阴地的曼陀罗，花音能引人心魔，慎用。',
-    },
-    {
-        id: 'jinlei_zhu', name: '金雷竹', grade: 'xian', tier: 6, total: 32400, min: 5, max: 8, price: 1600,
-        desc: '竹身蕴金雷，一节一炸响，削成丹引可入破境之药。',
-    },
-    // ---------------- 大乘期 ----------------
-    {
-        id: 'jiuyao_xingchenhua', name: '九曜星辰花', grade: 'xian', tier: 7, total: 43200, min: 5, max: 9, price: 2400,
-        desc: '九瓣应九曜，夜里随星象舒展，一花可抵一炉丹。',
-    },
-    // ---------------- 渡劫 / 飞升期 ----------------
-    {
-        id: 'hundun_qinglian', name: '混沌青莲', grade: 'xian', tier: 8, total: 86400, min: 6, max: 12, price: 4800,
-        desc: '生于混沌之隙的青莲，一开一合便是一日一夜，可涤荡劫气。',
-    },
+{
+    id: 'linggu', name: '灵谷', grade: 'fan', tier: 0, total: 30, min: 2, max: 4, stamina: 1,
+    seedPrice: 5, yieldPrice: 10,
+    desc: '百草园最基础的灵植，熟得快、收成稳，顶栏的灵谷就是它。',
+},
+{
+    id: 'qingyu_luobo', name: '青玉萝卜', grade: 'fan', tier: 0, total: 300, min: 2, max: 5, stamina: 3,
+    seedPrice: 12, yieldPrice: 16,
+    desc: '通体青玉色的灵萝卜，根茎入药，是回灵丹的主料。',
+},
+// ---------------- 筑基期 ----------------
+{
+    id: 'yuehua_dao', name: '月华稻', grade: 'ling', tier: 1, total: 1800, min: 4, max: 7, stamina: 5,
+    seedPrice: 45, yieldPrice: 40,
+    desc: '夜里泛着月光的灵稻，米粒饱含月华，煮食可养神。',
+},
+{
+    id: 'lushui_bohe', name: '露水薄荷', grade: 'ling', tier: 1, total: 2400, min: 3, max: 5, stamina: 6,
+    seedPrice: 60, yieldPrice: 45,
+    desc: '叶面常凝露水的薄荷，清凉醒神，清心丹少不了它。',
+},
+// ---------------- 金丹期 ----------------
+{
+    id: 'binglian_ou', name: '冰莲藕', grade: 'ling', tier: 2, total: 3600, min: 4, max: 6, stamina: 8,
+    seedPrice: 120, yieldPrice: 80,
+    desc: '长在寒潭冰莲下的藕节，入口生寒，能压住丹火的燥性。',
+},
+{
+    id: 'chixia_cao', name: '赤霞草', grade: 'ling', tier: 2, total: 7200, min: 3, max: 5, stamina: 10,
+    seedPrice: 220, yieldPrice: 120,
+    desc: '花如赤霞铺陈，性温走窜，是破境丹与淬体丹的常用药引。',
+},
+// ---------------- 元婴期 ----------------
+{
+    id: 'xuanbing_shen', name: '玄冰参', grade: 'zhen', tier: 3, total: 14400, min: 4, max: 6, stamina: 14,
+    seedPrice: 550, yieldPrice: 300,
+    desc: '生在万年玄冰里的参王，一须一叶都带寒髓，大补元气。',
+},
+{
+    id: 'huanxin_lan', name: '幻心兰', grade: 'zhen', tier: 3, total: 16200, min: 4, max: 6, stamina: 15,
+    seedPrice: 600, yieldPrice: 320,
+    desc: '花开时会散出幻境香气，采药人须定心才能近前。',
+},
+// ---------------- 化神期 ----------------
+{
+    id: 'jiuye_huancao', name: '九叶还魂草', grade: 'zhen', tier: 4, total: 21600, min: 4, max: 7, stamina: 18,
+    seedPrice: 950, yieldPrice: 600,
+    desc: '九叶轮生，汁液可续残魂，是传说级的救命灵草。',
+},
+{
+    id: 'chiyan_longkui', name: '赤焰龙葵', grade: 'zhen', tier: 4, total: 21600, min: 4, max: 7, stamina: 18,
+    seedPrice: 950, yieldPrice: 600,
+    desc: '叶脉如火，果似龙珠，入药后药力刚猛，善破郁结。',
+},
+// ---------------- 炼虚期 ----------------
+{
+    id: 'taixu_xianteng', name: '太虚仙藤', grade: 'xian', tier: 5, total: 28800, min: 5, max: 8, stamina: 22,
+    seedPrice: 1600, yieldPrice: 1200,
+    desc: '藤蔓虚空生发，触之如水，据说是仙家洞府的遗种。',
+},
+{
+    id: 'ziwen_lingzhi', name: '紫纹灵芝', grade: 'xian', tier: 5, total: 28800, min: 5, max: 8, stamina: 22,
+    seedPrice: 1600, yieldPrice: 1200,
+    desc: '灵芝盖上紫色云纹流转，百年成形，可凝练神魂。',
+},
+// ---------------- 合体期 ----------------
+{
+    id: 'jiuyou_mantuo', name: '九幽曼陀罗', grade: 'xian', tier: 6, total: 32400, min: 5, max: 8, stamina: 25,
+    seedPrice: 2200, yieldPrice: 1600,
+    desc: '开在九幽阴地的曼陀罗，花音能引人心魔，慎用。',
+},
+{
+    id: 'jinlei_zhu', name: '金雷竹', grade: 'xian', tier: 6, total: 32400, min: 5, max: 8, stamina: 25,
+    seedPrice: 2200, yieldPrice: 1600,
+    desc: '竹身蕴金雷，一节一炸响，削成丹引可入破境之药。',
+},
+// ---------------- 大乘期 ----------------
+{
+    id: 'jiuyao_xingchenhua', name: '九曜星辰花', grade: 'xian', tier: 7, total: 43200, min: 5, max: 9, stamina: 30,
+    seedPrice: 3500, yieldPrice: 2400,
+    desc: '九瓣应九曜，夜里随星象舒展，一花可抵一炉丹。',
+},
+// ---------------- 渡劫 / 飞升期 ----------------
+{
+    id: 'hundun_qinglian', name: '混沌青莲', grade: 'xian', tier: 8, total: 86400, min: 6, max: 12, stamina: 40,
+    seedPrice: 8000, yieldPrice: 4800,
+    desc: '生于混沌之隙的青莲，一开一合便是一日一夜，可涤荡劫气。',
+},
 ];
 
 /** 把总时长按 20% / 40% / 40% 拆成幼苗 / 生长 / 成熟，三者相加恒等于 total */
@@ -204,7 +226,8 @@ export const CROPS: CropConfig[] = ROWS.map((r, i) => {
         description: r.desc,
 
         seedItemId: 'seed_' + r.id,
-        seedPrice: r.price,
+        seedPrice: r.seedPrice,
+        plantStamina: r.stamina,
         seedSources: ['shop', 'harvest_drop'],
 
         seedlingSeconds: p.seedling,

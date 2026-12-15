@@ -21,6 +21,8 @@ export interface ForestAreaDef {
     unlockRealmIndex: number;
     /** 每产出 1 份所需秒数 */
     secondsPerItem: number;
+    /** 开始新一轮砍伐消耗的灵力 */
+    startStamina: number;
     /** 本轮上限基数 */
     capBase: number;
     /** 每提升一个境界，上限增加多少 */
@@ -41,7 +43,7 @@ export const FOREST_AREAS: ForestAreaDef[] = [
     {
         id: 'outer', name: '青木林-外围', realmName: '炼气期', treeName: '青木树',
         treeArt: '青木林-外围-青木树', unlockRealmIndex: 0,
-        secondsPerItem: 10, capBase: 30, capPerRealm: 10,
+        secondsPerItem: 10, startStamina: 1, capBase: 30, capPerRealm: 10,
         // 青木就是顶栏那个货币，走 wood 字段
         dropName: '青木', dropItemId: 'wood',
         rareName: '青木芯', rareItemId: 'lingmuxin', critRate: 0.007,
@@ -49,49 +51,49 @@ export const FOREST_AREAS: ForestAreaDef[] = [
     {
         id: 'yougu_tiemu', name: '青木林-幽谷', realmName: '筑基期', treeName: '铁木树',
         treeArt: '筑基期区域-青木林-幽谷-铁木树', unlockRealmIndex: 10,
-        secondsPerItem: 10, capBase: 30, capPerRealm: 10,
+        secondsPerItem: 10, startStamina: 3, capBase: 30, capPerRealm: 10,
         dropName: '铁木', dropItemId: 'tiemu',
         rareName: '风铃果', rareItemId: 'fenglingguo', critRate: 0.006,
     },
     {
         id: 'yougu_chenshui', name: '青木林-幽谷', realmName: '金丹期', treeName: '沉水香樟',
         treeArt: '金丹期区域-青木林-幽谷-沉水香樟', unlockRealmIndex: 14,
-        secondsPerItem: 10, capBase: 30, capPerRealm: 10,
+        secondsPerItem: 10, startStamina: 5, capBase: 30, capPerRealm: 10,
         dropName: '沉水香木', dropItemId: 'chenshuixiangmu',
         rareName: '凝神树脂', rareItemId: 'ningshensuzhi', critRate: 0.006,
     },
     {
         id: 'yougu_shuangye', name: '青木林-幽谷', realmName: '金丹期', treeName: '霜叶红枫',
         treeArt: '元婴期区域-青木林-幽谷-霜叶红枫', unlockRealmIndex: 14,
-        secondsPerItem: 10, capBase: 30, capPerRealm: 10,
+        secondsPerItem: 10, startStamina: 5, capBase: 30, capPerRealm: 10,
         dropName: '霜叶木', dropItemId: 'shuangyemu',
         rareName: '枫灵露', rareItemId: 'fenglinglu', critRate: 0.005,
     },
     {
         id: 'shenchu_ziwen', name: '青木林-深处', realmName: '元婴期', treeName: '紫纹灵竹',
         treeArt: '化神期区域-青木林-深处-紫纹灵竹', unlockRealmIndex: 18,
-        secondsPerItem: 10, capBase: 30, capPerRealm: 10,
+        secondsPerItem: 10, startStamina: 8, capBase: 30, capPerRealm: 10,
         dropName: '紫纹灵竹', dropItemId: 'ziwenlingzhu',
         rareName: '竹心露', rareItemId: 'zhuxinlu', critRate: 0.005,
     },
     {
         id: 'shenchu_heitan', name: '青木林-深处', realmName: '元婴期', treeName: '鬼面黑檀',
         treeArt: '炼虚期区域-青木林-深处-鬼面黑檀', unlockRealmIndex: 18,
-        secondsPerItem: 10, capBase: 30, capPerRealm: 10,
+        secondsPerItem: 10, startStamina: 8, capBase: 30, capPerRealm: 10,
         dropName: '黑檀木', dropItemId: 'heitanmu',
         rareName: '鬼面瘤', rareItemId: 'guimianliu', critRate: 0.004,
     },
     {
         id: 'jiaotu_leiji', name: '青木林-焦土崖', realmName: '化神期', treeName: '雷击鬼木',
         treeArt: '合体期区域-青木林-焦土崖-雷击鬼木', unlockRealmIndex: 22,
-        secondsPerItem: 10, capBase: 30, capPerRealm: 10,
+        secondsPerItem: 10, startStamina: 12, capBase: 30, capPerRealm: 10,
         dropName: '雷击木', dropItemId: 'leijimu',
         rareName: '天雷子', rareItemId: 'tianleizi', critRate: 0.003,
     },
     {
         id: 'jiaotu_liuli', name: '青木林-焦土崖', realmName: '化神期', treeName: '琉璃金枝',
         treeArt: '大乘期区域-青木林-焦土崖-琉璃金枝', unlockRealmIndex: 22,
-        secondsPerItem: 10, capBase: 30, capPerRealm: 10,
+        secondsPerItem: 10, startStamina: 12, capBase: 30, capPerRealm: 10,
         dropName: '琉璃木', dropItemId: 'liulimu',
         rareName: '金枝玉露', rareItemId: 'jinzhiyulu', critRate: 0.002,
     },
@@ -99,7 +101,7 @@ export const FOREST_AREAS: ForestAreaDef[] = [
         // 文档写「大乘/飞升期」，取大乘初期（下标 34）
         id: 'yueying_yuehua', name: '青木林-月影古林', realmName: '大乘期', treeName: '月华古树',
         treeArt: '渡劫区域-青木林-月影古林-月华古树', unlockRealmIndex: 34,
-        secondsPerItem: 10, capBase: 30, capPerRealm: 10,
+        secondsPerItem: 10, startStamina: 20, capBase: 30, capPerRealm: 10,
         dropName: '月华木', dropItemId: 'yuehuamu',
         rareName: '太阴神枝', rareItemId: 'taiyinshenmu', critRate: 0.001,
     },

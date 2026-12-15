@@ -202,7 +202,7 @@ export function showPondDialog(host: PondDialogHost, onClose?: () => void): Node
     function drawStencil() {
         if (!stencil.isValid) return;
         stencil.clear();
-        stencil.fillColor = Color.WHITE;
+        stencil.fillColor = colorOf('onAccent');
         stencil.roundRect(-bgW / 2, -bgH / 2, bgW, bgH, RADIUS);
         stencil.fill();
     }

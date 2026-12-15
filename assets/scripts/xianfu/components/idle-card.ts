@@ -66,7 +66,8 @@ export class IdleCard {
         card.addChild(veil);
         veil.setPosition(0, -CARD_H / 2, 0);
         const cg = veil.addComponent(Graphics);
-        cg.fillColor = withAlpha(Color.WHITE, 66);
+        // 薄白遮罩 + 描边，保证文字可读
+        cg.fillColor = withAlpha(colorOf('veil'), 66);
         cg.roundRect(-CARD_W / 2, -CARD_H / 2, CARD_W, CARD_H, 26);
         cg.fill();
         cg.lineWidth = 1.5;
@@ -115,7 +116,7 @@ export class IdleCard {
         help.setPosition(CARD_W / 2 - 28, -28, 0);
 
         const hg = help.addComponent(Graphics);
-        hg.fillColor = withAlpha(Color.WHITE, 215);
+        hg.fillColor = withAlpha(colorOf('cardBg'), 215);
         hg.circle(0, 0, 14);
         hg.fill();
         hg.lineWidth = 1.5;
@@ -148,7 +149,7 @@ export class IdleCard {
         tipBg.addComponent(UITransform).setContentSize(470, 150);
         tip.addChild(tipBg);
         const tg2 = tipBg.addComponent(Graphics);
-        tg2.fillColor = withAlpha(Color.WHITE, 246);
+        tg2.fillColor = withAlpha(colorOf('cardBg'), 246);
         tg2.roundRect(-235, -75, 470, 150, 16);
         tg2.fill();
         tg2.lineWidth = 1.5;
@@ -157,7 +158,7 @@ export class IdleCard {
         tg2.stroke();
 
         const tipLines = [
-            `挂机产出　修为 +${player.idleExpRate()} / 时　灵石 +${GAME_CONFIG.idleStonePerHour} / 时`,
+            `挂机产出　修为 +${player.cultivateSpeed()} / 秒　灵石 +${GAME_CONFIG.idleStonePerHour} / 时`,
             `最多累积 ${GAME_CONFIG.idleCapHours} 小时，满了停止增长`,
             '回来点「收取」入账，别浪费',
         ];

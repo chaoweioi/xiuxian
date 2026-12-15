@@ -105,7 +105,7 @@ export function showBagPanel(host: BagHost, initialCategory?: BagCategory): { re
     card.addComponent(UITransform).setContentSize(CARD_W, cardH);
     root.addChild(card);
     const cg = card.addComponent(Graphics);
-    cg.fillColor = withAlpha(Color.WHITE, 252);
+    cg.fillColor = withAlpha(colorOf('cardBg'), 252);
     cg.roundRect(-CARD_W / 2, -cardH / 2, CARD_W, cardH, 26);
     cg.fill();
     cg.lineWidth = 1.5;
@@ -349,13 +349,13 @@ function addItem(host: BagHost, parent: Node, e: BagEntry, x: number, y: number)
         dg.circle(0, 0, 22);
         dg.fill();
 
-        const ch = host.addLabel(dot, e.name.substring(0, 1), 20, Color.WHITE, 0, 0, 0.5, 0.5, true);
+        const ch = host.addLabel(dot, e.name.substring(0, 1), 20, colorOf('onAccent'), 0, 0, 0.5, 0.5, true);
         ch.enableOutline = true;
         ch.outlineColor = withAlpha(colorOf('ink'), 120);
         ch.outlineWidth = 2;
     }
 
-    const cnt = host.addLabel(item, `x${e.count}`, 11, Color.WHITE,
+    const cnt = host.addLabel(item, `x${e.count}`, 11, colorOf('onAccent'),
         TILE / 2 - 6, -TILE / 2 + 6, 1, 0, true);
     cnt.enableOutline = true;
     cnt.outlineColor = withAlpha(colorOf('ink'), 170);

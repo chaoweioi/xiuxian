@@ -22,8 +22,8 @@ import { player } from './player-state';
 const MERGE_MS = 4000;
 /** 与服务端 MIN_GAP_MS 对齐（云函数 save/index.js 里写的是 10 秒） */
 const MIN_GAP_MS = 10 * 1000;
-/** 单次云函数调用超时 */
-const TIMEOUT_MS = 5000;
+/** 单次云函数调用超时（云函数冷启动常见 2~3 秒，留够余量） */
+const TIMEOUT_MS = 8000;
 /** 存档体积上限（超过说明有 bug，拒绝上传） */
 const MAX_BYTES = 256 * 1024;
 const PENDING_KEY = 'yijianrudao_cloud_pending';
@@ -63,6 +63,13 @@ export class CloudSave {
     private pushing = false;
     /** 云端更新了、但本局不覆盖，留给下次启动采用 */
     private cloudNewerTs = 0;
+    /**
+     * 首次拉取状态：idle = 还没拉完，failed = 拉取失败/超时。
+     * 这两种状态下**禁止上传**，否则清缓存后的空白档会把云端进度覆盖掉。
+     */
+    private pullState: 'idle' | 'ok' | 'failed' = 'idle';
+    /** 上传过程中又要求强制上传：排队保留 force，不能被降级成普通推送 */
+    private forceQueued = false;
 
     /** 是否启用（wx 环境 + cloudEnv 已配 + 非 devMode） */
     get active(): boolean {
@@ -97,8 +104,8 @@ export class CloudSave {
             this.cloud = WX.cloud;
             this.enabled = true;
             log('已启用，env =', GAME_CONFIG.cloudEnv);
-            // 上次有没发出去的存档：现在补传
-            this.flushPending();
+            // 注意：这里不能补传——第一次拉取还没回来，补传可能用空白档覆盖云端。
+            // 拉取有了结论后由 pull() 负责补传。
         } catch (e) {
             console.warn('[cloudSave] init 失败', e);
         }
@@ -141,6 +148,8 @@ export class CloudSave {
      * 拉取云端存档。
      * 只有「本地完全没有进度」（新装 / 清缓存 / 换机）才直接采用；
      * 其它情况只返回原因，不在游戏中途覆盖状态（面板节点会和数据不一致）。
+     *
+     * 拉取有结论之后才允许上传：失败/超时期间挂起的变更不会把云端冲掉。
      */
     async pull(): Promise<CloudPullResult> {
         if (!this.enabled) return { reason: 'disabled' };
@@ -148,31 +157,49 @@ export class CloudSave {
         try {
             res = await this.call('pull', {});
         } catch (e) {
-            console.warn('[cloudSave] pull 失败', e);
+            this.pullState = 'failed';
+            console.warn('[cloudSave] pull 失败：本次暂缓上传，避免空白档覆盖云端', e);
             return { reason: 'error' };
         }
-        const r = res && res.result;
-        if (!r || !r.ok || !r.data) return { reason: 'no-data' };
+        // 服务端正常应答了（哪怕是「没有存档」），都说明可以安全上传
+        this.pullState = 'ok';
 
+        const r = res && res.result;
+        let out: CloudPullResult = { reason: 'no-data' };
+        if (r && r.ok && r.data) {
+            out = this.decideCloudSave(r);
+        }
+        log('首次拉取:', out.reason);
+
+        // 结论已经落定（本地用的是「该用的那份」），这时候才补传挂起的变更
+        if (out.reason !== 'error') this.flushPending();
+        return out;
+    }
+
+    /** 拿到云端存档后决定用不用它（返回原因） */
+    private decideCloudSave(r: any): CloudPullResult {
         const cloudTs = typeof r.ts === 'number' ? r.ts : 0;
         const localSavedAt = player.savedAt;
 
         // 采用规则：
-        //  1. 本地完全没进度（新装 / 清缓存 / 换机）→ 直接采用；
+        //  1. 启动时本地根本没有存档（新装 / 清缓存 / 换机）→ 直接采用云端；
+        //     注意不能用 savedAt === 0 判断：构造期 ensureDailyTasks() 会先存一次盘；
         //  2. 上次启动发现云端更新、已经提示过的 → 这次冷启动采用；
         //  3. 否则只记录，不在游戏中途覆盖状态（面板节点会和数据不一致）。
         const pendingApply = this.readApplyFlag();
-        if (localSavedAt === 0 || (pendingApply > 0 && cloudTs > localSavedAt)) {
-            try {
-                player.applySave(JSON.parse(r.data));
-                player.saveNow();
-                this.clearApplyFlag();
-                log('已采用云端存档');
+        if (!player.hadLocalSave) {
+            if (this.applyCloud(r)) {
+                log('已采用云端存档（新装）');
                 return { reason: 'applied', cloudTs, localSavedAt };
-            } catch (e) {
-                console.warn('[cloudSave] 云端存档解析失败', e);
-                return { reason: 'error', cloudTs };
             }
+            return { reason: 'error', cloudTs };
+        }
+        if (pendingApply > 0 && cloudTs > localSavedAt) {
+            if (this.applyCloud(r)) {
+                log('已采用云端存档（上次标记）');
+                return { reason: 'applied', cloudTs, localSavedAt };
+            }
+            return { reason: 'error', cloudTs };
         }
         if (cloudTs > localSavedAt) {
             this.writeApplyFlag(cloudTs);
@@ -181,6 +208,19 @@ export class CloudSave {
             return { reason: 'cloud-newer', cloudTs, localSavedAt };
         }
         return { reason: 'local-newer', cloudTs, localSavedAt };
+    }
+
+    /** 把云端存档落到本地状态（失败返回 false） */
+    private applyCloud(r: any): boolean {
+        try {
+            player.applySave(JSON.parse(r.data));
+            player.saveNow();
+            this.clearApplyFlag();
+            return true;
+        } catch (e) {
+            console.warn('[cloudSave] 云端存档解析失败', e);
+            return false;
+        }
     }
 
     // ---------------------------------------------------------------- 内部
@@ -204,11 +244,22 @@ export class CloudSave {
     private fire(force: boolean) {
         this.cancelTimer();
         if (!this.enabled) return;
-        if (this.pushing) {
-            // 正在传：等这次结束后再补一次（别把这次变更丢了）
+        // 首次拉取还没结论（或失败）：先挂起，别拿空白档去覆盖云端
+        if (this.pullState !== 'ok') {
             this.setPending(true);
+            log('拉取未完成，暂缓上传（pullState=' + this.pullState + '）');
+            return;
+        }
+        if (this.pushing) {
+            // 正在传：排队，且记住这次是不是强制上传（force 不能被丢）
+            this.setPending(true);
+            this.forceQueued = this.forceQueued || force;
             this.dirtyAt = Date.now();
-            this.timer = setTimeout(() => this.fire(false), MERGE_MS);
+            this.timer = setTimeout(() => {
+                const f = this.forceQueued;
+                this.forceQueued = false;
+                this.fire(f);
+            }, 500);
             return;
         }
         const raw = player.serialize();
@@ -241,6 +292,11 @@ export class CloudSave {
             })
             .then(() => {
                 this.pushing = false;
+                // 上传期间又来了强制上传：立刻补发（force 能绕过服务端限频）
+                if (this.forceQueued) {
+                    this.forceQueued = false;
+                    this.fire(true);
+                }
             });
     }
 

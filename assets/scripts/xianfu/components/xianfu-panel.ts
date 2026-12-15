@@ -15,6 +15,9 @@ import { NewsList } from './news-list';
 
 const { ccclass } = _decorator;
 
+/** 打坐卡头顶修为/灵石数字的刷新间隔（秒）：挂机速度快，跟着 0.25s 刷会一直跳 */
+const IDLE_NUM_REFRESH_SEC = 10;
+
 /**
  * 仙府页：挂机打坐 / 灵力 / 任务
  * 自带上下滚动容器
@@ -41,17 +44,33 @@ export class XianfuPanel extends Component {
     private tasks: TaskCard | null = null;
 
     private refreshTimer = 0;
+    /** 打坐卡头顶计数（修为/灵石）的节流计时 */
+    private idleNumTimer = 0;
+    /** player.onStaminaChange 的取消函数 */
+    private offStamina: (() => void) | null = null;
 
     onLoad() {
         this.build();
         this.refresh();
+        this.refreshIdleNumbers();
+
+        // 灵力一扣（种植/砍伐/垂钓/炼丹）立刻刷新灵力卡，不等 0.25 秒轮询
+        this.offStamina = player.onStaminaChange(() => {
+            if (this.spirit) this.spirit.refresh();
+        });
 
         // 点弹框以外的任何地方都关闭
         this.node.on(Node.EventType.TOUCH_START, this.closeTip, this);
     }
 
+    /** 每次切回仙府页：头顶数字立刻是最新的，别停在离开前的值 */
+    onEnable() {
+        this.refreshIdleNumbers();
+    }
+
     onDestroy() {
         this.node.off(Node.EventType.TOUCH_START, this.closeTip, this);
+        if (this.offStamina) this.offStamina();
     }
 
     private closeTip() {
@@ -62,10 +81,17 @@ export class XianfuPanel extends Component {
         // 序列帧
         if (this.idle) this.idle.update(dt);
 
+        // 0.25 秒档：灵力卡 + 任务行
         this.refreshTimer += dt;
         if (this.refreshTimer >= 0.25) {
             this.refreshTimer = 0;
             this.refresh();
+        }
+
+        // 打坐卡头顶的修为/灵石数字：10 秒跳一次（挂机速度高，跟着 0.25s 抖太频繁）
+        this.idleNumTimer += dt;
+        if (this.idleNumTimer >= IDLE_NUM_REFRESH_SEC) {
+            this.refreshIdleNumbers();
         }
     }
 
@@ -152,6 +178,8 @@ export class XianfuPanel extends Component {
         const got = player.collect();
         if (got.exp > 0 || got.stone > 0) {
             this.refresh();
+            // 收完账立刻把头顶数字刷新（不等 10 秒节流）
+            this.refreshIdleNumbers();
             if (origin) this.idle!.shrink(origin);
         }
 
@@ -182,8 +210,8 @@ export class XianfuPanel extends Component {
         // 达标 → 领取；没达标 → 前往对应功能
         if (player.canClaim(kind)) {
             if (player.claim(kind)) {
-                const reward = player.taskReward(kind);
-                this.popText(`${reward.name} +${reward.amount}`, -650);
+                const items = player.taskReward(kind);
+                this.popText(items.map((it) => `${it.name} +${it.count}`).join('　'), -650);
             }
             this.refresh();
             return;
@@ -204,7 +232,7 @@ export class XianfuPanel extends Component {
         n.setPosition(0, vis.height * 0.16, 0);
 
         const g = n.addComponent(Graphics);
-        g.fillColor = withAlpha(Color.WHITE, 246);
+        g.fillColor = withAlpha(colorOf('cardBg'), 246);
         g.roundRect(-260, -35, 520, 70, 18);
         g.fill();
         g.lineWidth = 2;
@@ -258,17 +286,20 @@ export class XianfuPanel extends Component {
     private refresh() {
         if (!this.idle) return;
 
-        const pe = player.pendingExp();
-        const ps = player.pendingStone();
-        const full = player.isFull();
-
-        // 头顶计数：数值变了就放大回弹
-        this.idle.refresh(pe, ps, full);
-
         // 灵力
         if (this.spirit) this.spirit.refresh();
 
         // 任务行
         if (this.tasks) this.tasks.refresh();
+    }
+
+    /**
+     * 打坐卡头顶的修为/灵石数字：10 秒刷一次（数字一变会放大回弹，0.25s 一刷会一直抖）。
+     * 收取 / 切回页面时会立即调一次。
+     */
+    private refreshIdleNumbers() {
+        this.idleNumTimer = 0;
+        if (!this.idle) return;
+        this.idle.refresh(player.pendingExp(), player.pendingStone(), player.isFull());
     }
 }

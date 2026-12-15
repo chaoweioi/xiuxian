@@ -1,15 +1,16 @@
-﻿import { Node, UITransform, Label, Graphics, Sprite, SpriteFrame, Layers, resources, Color, tween, UIOpacity } from 'cc';
+import { Node, UITransform, Label, Graphics, Sprite, SpriteFrame, Layers, resources, Color, tween, UIOpacity } from 'cc';
 import { colorOf, withAlpha } from '../../shared/constants/game-colors';
 import { player } from '../../shared/services/player-state';
 import { CARD_W, CARD_H, CARD2_H, CARD_GAP, BAR_W, BAR_H_BIG } from '../constants/xianfu-layout';
 import { addLabel } from './ui-kit';
 
 /**
- * 灵力卡：数值 / 每小时回复 / 回满倒计时 / 进度条
+ * 灵力卡：数值 / 每秒回复 / 回满倒计时 / 进度条
  */
 export class SpiritCard {
     private stamValue: Label = null!;
-    private stamRate: Label = null!;
+    /** 灵力值下方那行「每秒 +N」 */
+    private stamRegen: Label = null!;
     private stamTime: Label = null!;
     private stamBarG: Graphics = null!;
     /** 满灵力时的柔光层 */
@@ -49,7 +50,7 @@ export class SpiritCard {
         card.addChild(veil);
         veil.setPosition(0, -CARD2_H / 2, 0);
         const cg = veil.addComponent(Graphics);
-        cg.fillColor = withAlpha(Color.WHITE, 66);
+        cg.fillColor = withAlpha(colorOf('veil'), 66);
         cg.roundRect(-CARD_W / 2, -CARD2_H / 2, CARD_W, CARD2_H, 26);
         cg.fill();
         cg.lineWidth = 1.5;
@@ -58,12 +59,10 @@ export class SpiritCard {
         cg.stroke();
 
         addLabel(card, '灵力', 26, colorOf('ink'), -CARD_W / 2 + 28, -34, 0, 0.5, true);
-        this.stamRate = addLabel(card, '', 14, withAlpha(colorOf('ink'), 140), CARD_W / 2 - 28, -34, 1, 0.5);
 
         this.stamValue = addLabel(card, '', 30, colorOf('stamText'), 0, -68, 0.5, 0.5, true);
-        addLabel(card,
-            `每 5 分钟 +1`,
-            13, withAlpha(colorOf('ink'), 150), 0, -106);
+        // 真实恢复速度：每秒 +N（按当前境界，refresh 里填）
+        this.stamRegen = addLabel(card, '', 13, withAlpha(colorOf('ink'), 150), 0, -106);
 
         // 满灵力时的柔光：几层青绿描边在条外，呼吸式明暗（不用 customMaterial，避免白方块）
         const glow = new Node('stamGlow');
@@ -117,7 +116,7 @@ export class SpiritCard {
 
         this.stamTime = addLabel(card, '', 13, colorOf('ink'), 0, -154);
         this.stamTime.enableOutline = true;
-        this.stamTime.outlineColor = withAlpha(Color.WHITE, 120);
+        this.stamTime.outlineColor = withAlpha(colorOf('onAccent'), 120);
         this.stamTime.outlineWidth = 2;
     }
 
@@ -125,7 +124,8 @@ export class SpiritCard {
         const st = player.staminaNow();
         const stMax = player.staminaMax;
         this.stamValue.string = `${st} / ${stMax}`;
-        this.stamRate.string = `+${player.regenPerHour()} / 时`;
+        const perSec = player.regenPerSecond();
+        this.stamRegen.string = `每秒 +${String(Number(perSec.toFixed(3)))}`;
         const left = player.secondsToFull();
         if (left <= 0) {
             this.stamTime.string = '灵力已满';
@@ -143,7 +143,7 @@ export class SpiritCard {
             sg.roundRect(0, -BAR_H_BIG / 2, BAR_W * stRatio, BAR_H_BIG, BAR_H_BIG / 2);
             sg.fill();
             // 上半部一道淡高光，让填充看起来是通透的果冻感而不是实心色块
-            sg.fillColor = withAlpha(Color.WHITE, 70);
+            sg.fillColor = withAlpha(colorOf('onAccent'), 70);
             sg.roundRect(0, 0, BAR_W * stRatio, BAR_H_BIG * 0.42, BAR_H_BIG * 0.21);
             sg.fill();
         }

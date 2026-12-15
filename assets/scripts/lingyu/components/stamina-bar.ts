@@ -37,7 +37,7 @@ export class StaminaBar {
         bar.setPosition(this.host.stamX, this.host.stamY, 0);
 
         const g = bar.addComponent(Graphics);
-        g.fillColor = withAlpha(Color.WHITE, 228);
+        g.fillColor = withAlpha(colorOf('cardBg'), 228);
         g.roundRect(-STAM_W / 2, -STAM_H / 2, STAM_W, STAM_H, 18);
         g.fill();
         g.lineWidth = 1.5;
@@ -85,7 +85,7 @@ export class StaminaBar {
             g.fillColor = colorOf('stamBarFill', ratio >= 0.999 ? 255 : 235);
             g.roundRect(0, -STAM_BAR_H / 2, this.barW * ratio, STAM_BAR_H, STAM_BAR_H / 2);
             g.fill();
-            g.fillColor = withAlpha(Color.WHITE, 70);
+            g.fillColor = withAlpha(colorOf('onAccent'), 70);
             g.roundRect(0, 0, this.barW * ratio, STAM_BAR_H * 0.42, STAM_BAR_H * 0.21);
             g.fill();
         }

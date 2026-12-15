@@ -32,3 +32,12 @@ const BREAK_PILLS: Record<number, BreakPillDef> = {
 export function breakPillFor(targetTier: number): BreakPillDef | null {
     return BREAK_PILLS[targetTier] || null;
 }
+
+/** 按破境丹 id 取定义（数值微调台按 id 指定丹药时用）；找不到返回 null */
+export function breakPillById(id: string): BreakPillDef | null {
+    for (const k of Object.keys(BREAK_PILLS)) {
+        const def = BREAK_PILLS[Number(k)];
+        if (def && def.id === id) return def;
+    }
+    return null;
+}

@@ -209,7 +209,7 @@ export class SideBar extends Component {
         this.toggle = toggle;
 
         const tbg = toggle.addComponent(Graphics);
-        tbg.fillColor = withAlpha(Color.WHITE, 238);
+        tbg.fillColor = withAlpha(colorOf('cardBg'), 238);
         tbg.circle(0, 0, TOGGLE_SIZE / 2);
         tbg.fill();
         tbg.lineWidth = 1.5;

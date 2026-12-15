@@ -83,7 +83,7 @@ export class WaterList {
 
         // 卡片底
         const bg = row.addComponent(Graphics);
-        bg.fillColor = withAlpha(Color.WHITE, 215);
+        bg.fillColor = withAlpha(colorOf('cardBg'), 215);
         bg.roundRect(-rowW / 2, -ROW_H, rowW, ROW_H, 22);
         bg.fill();
         bg.lineWidth = 1.5;
@@ -238,7 +238,7 @@ export class WaterList {
         tip.setPosition(x, y, 0);
 
         const g = tip.addComponent(Graphics);
-        g.fillColor = withAlpha(Color.WHITE, 245);
+        g.fillColor = withAlpha(colorOf('cardBg'), 245);
         g.roundRect(-w / 2, -h / 2, w, h, 10);
         g.fill();
         g.lineWidth = 1.5;
@@ -327,13 +327,13 @@ export class WaterList {
         } else if (fishing) {
             text = '收竿';
             fill = colorOf('chopStop');
-            textColor = Color.WHITE;
+            textColor = colorOf('onAccent');
         } else if (busy) {
             text = '已有垂钓中';
         } else {
             text = '抛竿';
             fill = colorOf('chopStart');
-            textColor = Color.WHITE;
+            textColor = colorOf('onAccent');
         }
 
         const bg = row.btnG;

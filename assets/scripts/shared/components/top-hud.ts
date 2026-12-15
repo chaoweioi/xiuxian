@@ -1,9 +1,10 @@
 import {
     _decorator, Component, Node, UITransform, Label, Graphics, Layers,
     view, Color, tween, Tween, UIOpacity, Sprite, SpriteFrame, resources, Mask, Vec3,
-    assetManager, AssetManager,
+    assetManager, AssetManager, director,
 } from 'cc';
 import { LoadingScreen } from './loading-screen';
+import { openSettingsDialog } from './settings-dialog';
 import { colorOf, withAlpha } from '../constants/game-colors';
 import { GAME_CONFIG, fs } from '../constants/game-config';
 import { player } from '../services/player-state';
@@ -126,6 +127,52 @@ export class TopHud extends Component {
         this.buildProfile(hud, left, row1);
         this.buildResources(hud, right, row1);
         this.buildRealm(hud, left, right, row2);
+        this.buildSettings(hud, left + AVATAR / 2, row1 + AVATAR / 2 + 26);
+    }
+
+    // ---------------------------------------------------------------- 设置按钮
+
+    /** 头像正上方的齿轮：点开设置弹框（放左上角是为了避开微信右上角胶囊） */
+    private buildSettings(parent: Node, x: number, y: number) {
+        const SIZE = 40;
+        const btn = new Node('settingsBtn');
+        btn.layer = Layers.Enum.UI_2D;
+        btn.addComponent(UITransform).setContentSize(SIZE, SIZE);
+        parent.addChild(btn);
+        btn.setPosition(x, y, 0);
+
+        const bg = btn.addComponent(Graphics);
+        bg.fillColor = withAlpha(colorOf('cardBg'), 210);
+        bg.circle(0, 0, SIZE / 2);
+        bg.fill();
+        bg.lineWidth = 1.5;
+        bg.strokeColor = withAlpha(colorOf('ink'), 55);
+        bg.circle(0, 0, SIZE / 2);
+        bg.stroke();
+
+        // 齿轮：一个圆环 + 8 根向外的短齿（没有美术图，直接画）
+        const icon = new Node('gearIcon');
+        icon.layer = Layers.Enum.UI_2D;
+        icon.addComponent(UITransform).setContentSize(SIZE, SIZE);
+        btn.addChild(icon);
+        const g = icon.addComponent(Graphics);
+        g.lineWidth = 3;
+        g.strokeColor = withAlpha(colorOf('ink'), 205);
+        g.circle(0, 0, 7);
+        g.stroke();
+        for (let i = 0; i < 8; i += 1) {
+            const a = (i * Math.PI) / 4;
+            g.moveTo(Math.cos(a) * 9.5, Math.sin(a) * 9.5);
+            g.lineTo(Math.cos(a) * 14, Math.sin(a) * 14);
+        }
+        g.stroke();
+
+        btn.on(Node.EventType.TOUCH_END, (e: any) => {
+            e.propagationStopped = true;
+            const scene = director.getScene();
+            const canvas = scene ? scene.getChildByName('Canvas') : null;
+            openSettingsDialog(canvas || this.node);
+        });
     }
 
     // ---------------------------------------------------------------- 头像 + 道号 + 灵石
@@ -138,7 +185,7 @@ export class TopHud extends Component {
         avatar.setPosition(left + AVATAR / 2, y, 0);
 
         const g = avatar.addComponent(Graphics);
-        g.fillColor = withAlpha(Color.WHITE, 220);
+        g.fillColor = withAlpha(colorOf('cardBg'), 220);
         g.circle(0, 0, AVATAR / 2);
         g.fill();
         g.lineWidth = 2;
@@ -422,7 +469,7 @@ export class TopHud extends Component {
         nb.isBold = true;
         nb.color = withAlpha(colorOf('ink'), 220);
         nb.enableOutline = true;
-        nb.outlineColor = withAlpha(Color.WHITE, 90);
+        nb.outlineColor = withAlpha(colorOf('onAccent'), 90);
         nb.outlineWidth = 1;
         this.expNum = nb;
     }
@@ -445,7 +492,7 @@ export class TopHud extends Component {
         this.tipNode = tip;
 
         const g = tip.addComponent(Graphics);
-        g.fillColor = withAlpha(Color.WHITE, 242);
+        g.fillColor = withAlpha(colorOf('cardBg'), 242);
         g.roundRect(-106, -21, 212, 42, 12);
         g.fill();
         g.lineWidth = 1.5;
