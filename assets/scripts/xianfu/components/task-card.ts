@@ -1,11 +1,12 @@
 import { Node, UITransform, Graphics, Label, Sprite, SpriteFrame, Layers, resources, Color } from 'cc';
 import { colorOf, withAlpha } from '../../shared/constants/game-colors';
-import { GAME_CONFIG } from '../../shared/constants/game-config';
-import { player } from '../../shared/services/player-state';
+import { GAME_CONFIG, fs } from '../../shared/constants/game-config';
+import { player, TaskRewardItem } from '../../shared/services/player-state';
 import {
     CARD_W, CARD_H, CARD2_H, CARD3_H, CARD_GAP, TASK_ROW_H, TASK_ICON, TASK_PAD,
 } from '../constants/xianfu-layout';
 import { addLabel } from './ui-kit';
+import { loadPlantFrameByName } from '../../shared/services/bundle-frames';
 
 export type TaskKind = 'sign' | 'wood' | 'plant' | 'meditate';
 
@@ -18,7 +19,14 @@ export interface TaskCardHost {
  * 任务卡：签到 / 伐木 / 种植 / 打坐 四行与领取按钮
  */
 export class TaskCard {
-    private taskRows: { bg: Graphics; label: Label; text: Label; kind: TaskKind }[] = [];
+    private taskRows: {
+        bg: Graphics;
+        label: Label;
+        text: Label;
+        kind: TaskKind;
+        rewardRoot: Node | null;
+        rewardSig: string;
+    }[] = [];
 
     build(parent: Node, host: TaskCardHost) {
         const card = new Node('TaskCard');
@@ -30,7 +38,7 @@ export class TaskCard {
         card.setPosition(0, -(CARD_H + CARD_GAP + CARD2_H + CARD_GAP), 0);
 
         const cg = card.addComponent(Graphics);
-        cg.fillColor = withAlpha(Color.WHITE, 215);
+        cg.fillColor = withAlpha(colorOf('cardBg'), 215);
         cg.roundRect(-CARD_W / 2, -CARD3_H, CARD_W, CARD3_H, 26);
         cg.fill();
         cg.lineWidth = 1.5;
@@ -73,10 +81,15 @@ export class TaskCard {
 
             const text = addLabel(card, '', 16, colorOf('ink'), textX, textY, 0, 0.5);
 
+            let rewardRoot: Node | null = null;
             if (hasReward) {
-                const reward = player.taskReward(def.kind);
-                addLabel(card, `完成奖励　${reward.name} x${reward.amount}`, 13,
-                    withAlpha(colorOf('ink'), 145), textX, rowY - 16, 0, 0.5);
+                rewardRoot = new Node('taskReward');
+                rewardRoot.layer = Layers.Enum.UI_2D;
+                const rut = rewardRoot.addComponent(UITransform);
+                rut.setContentSize(CARD_W - 200, 24);
+                rut.setAnchorPoint(0, 0.5);
+                card.addChild(rewardRoot);
+                rewardRoot.setPosition(textX, rowY - 16, 0);
             }
 
             const btn = new Node('taskBtn');
@@ -90,8 +103,58 @@ export class TaskCard {
 
             btn.on(Node.EventType.TOUCH_END, () => host.onTask(def.kind));
 
-            this.taskRows.push({ bg, label: lab, text, kind: def.kind });
+            this.taskRows.push({ bg, label: lab, text, kind: def.kind, rewardRoot, rewardSig: '' });
         }
+    }
+
+    /** 重建某行的「完成奖励」内容：图标 + 名称 x数量 */
+    private paintReward(root: Node, items: TaskRewardItem[]) {
+        for (const child of root.children.slice()) {
+            child.removeFromParent();
+            child.destroy();
+        }
+        let x = 0;
+        const head = addLabel(root, '完成奖励', 13, withAlpha(colorOf('ink'), 145), 0, 0, 0, 0.5);
+        head.node.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
+        x += 68;
+
+        for (const item of items) {
+            const icon = new Node('rewardIcon');
+            icon.layer = Layers.Enum.UI_2D;
+            icon.addComponent(UITransform).setContentSize(16, 16);
+            root.addChild(icon);
+            icon.setPosition(x + 8, 0, 0);
+            if (item.art) {
+                const sp = icon.addComponent(Sprite);
+                sp.sizeMode = Sprite.SizeMode.CUSTOM;
+                sp.trim = true;
+                loadPlantFrameByName(item.art, (frame) => {
+                    if (frame && sp.isValid) sp.spriteFrame = frame;
+                });
+            } else if (item.resourceIcon) {
+                const sp = icon.addComponent(Sprite);
+                sp.sizeMode = Sprite.SizeMode.CUSTOM;
+                sp.trim = false;
+                resources.load(`icon/${item.resourceIcon}/spriteFrame`, SpriteFrame, (err, frame) => {
+                    if (!err && frame && sp.isValid) sp.spriteFrame = frame;
+                });
+            }
+
+            const text = `${item.name} x${item.count}`;
+            const label = addLabel(root, text, 13, withAlpha(colorOf('ink'), 175), x + 19, 0, 0, 0.5);
+            label.node.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
+            x += 19 + this.textW(text, fs(13)) + 12;
+        }
+    }
+
+    /** 粗估一行文字宽度：中文按一个字号宽，数字 / 字母按 0.56 字号宽 */
+    private textW(text: string, size: number): number {
+        let w = 0;
+        for (let i = 0; i < text.length; i += 1) {
+            const c = text.charCodeAt(i);
+            w += c > 255 ? size : size * 0.56;
+        }
+        return w;
     }
 
     refresh() {
@@ -129,6 +192,16 @@ export class TaskCard {
                 } else {
                     enabled = player.canClaim(r.kind);
                     btnText = enabled ? '领取' : '前往';
+                }
+
+                // 奖励内容随境界变化：签名变了才重建，避免 0.25 秒轮询反复销毁节点
+                if (r.rewardRoot && r.rewardRoot.isValid) {
+                    const items = player.taskReward(r.kind as 'wood' | 'plant' | 'meditate');
+                    const sig = items.map((it) => `${it.id}:${it.count}`).join('|');
+                    if (sig !== r.rewardSig) {
+                        r.rewardSig = sig;
+                        this.paintReward(r.rewardRoot, items);
+                    }
                 }
             }
 

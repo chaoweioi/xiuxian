@@ -91,7 +91,7 @@ export function syncCrop(host: CropViewHost, i: number, onHarvest: (i: number) =
     } else {
         // 成熟：放大到 124、恢复鲜亮，跳跃 + 金圈 + “收取”
         applyCropFrame(host, sp, crop, art, 124);
-        sp.color = Color.WHITE;
+        sp.color = colorOf('onAccent');
         addRipeRing(host, i, cell);
         addRipeHint(host, crop);
         jump(crop, -host.cellSize / 2);
@@ -236,7 +236,7 @@ function paintInfoBox(host: CropViewHost, info: Node, labels: Label[]) {
     const g = info.getComponent(Graphics);
     if (!g) return;
     g.clear();
-    g.fillColor = withAlpha(Color.WHITE, 205);
+    g.fillColor = withAlpha(colorOf('cardBg'), 205);
     g.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, 12);
     g.fill();
     g.lineWidth = 1.2;

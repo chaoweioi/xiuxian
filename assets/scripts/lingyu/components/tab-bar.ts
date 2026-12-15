@@ -30,7 +30,7 @@ export function buildTabs(host: TabBarHost) {
     bar.setPosition(0, host.tabY, 0);
 
     const bg = bar.addComponent(Graphics);
-    bg.fillColor = withAlpha(Color.WHITE, 210);
+    bg.fillColor = withAlpha(colorOf('cardBg'), 210);
     bg.roundRect(-W / 2, -TAB_H / 2, W, TAB_H, 16);
     bg.fill();
     bg.lineWidth = 1.5;
@@ -94,7 +94,7 @@ export function buildPlaceholder(host: PlaceholderHost, parent: Node, index: num
         card.setPosition(0, -(CARD_PAD + c * (CARD_H + CARD_GAP)), 0);
 
         const g = card.addComponent(Graphics);
-        g.fillColor = withAlpha(Color.WHITE, 215);
+        g.fillColor = withAlpha(colorOf('cardBg'), 215);
         g.roundRect(-host.viewW / 2, -CARD_H, host.viewW, CARD_H, 26);
         g.fill();
         g.lineWidth = 1.5;

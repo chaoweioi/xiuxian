@@ -191,7 +191,7 @@ export class FieldGrid {
             sp.color = colorOf('breakGold');
         } else {
             // 空闲：原色
-            sp.color = Color.WHITE;
+            sp.color = colorOf('onAccent');
         }
 
         const action = this.fieldActions[i];
@@ -268,13 +268,13 @@ export class FieldGrid {
                 if (frame && woodIcon.isValid) wis.spriteFrame = frame;
             });
 
-            const costNum = this.addLabel(costRow, `${player.unlockFieldCost()}`, 17, Color.WHITE, 2, 0, 0, 0.5, true);
+            const costNum = this.addLabel(costRow, `${player.unlockFieldCost()}`, 17, colorOf('onAccent'), 2, 0, 0, 0.5, true);
             costNum.enableOutline = true;
             costNum.outlineColor = withAlpha(colorOf('ink'), 170);
             costNum.outlineWidth = 2;
         } else {
             const req = this.addLabel(action, player.fieldUnlockRequirement(), 13,
-                Color.WHITE, 0, -38, 0.5, 0.5, true);
+                colorOf('onAccent'), 0, -38, 0.5, 0.5, true);
             req.enableOutline = true;
             req.outlineColor = withAlpha(colorOf('ink'), 180);
             req.outlineWidth = 2;
@@ -317,10 +317,24 @@ export class FieldGrid {
         refreshCropViews(this, (i) => this.harvestField(i));
     }
 
+    /** 种子面板里的 toast（沿用主组件的轻提示） */
+    toast(text: string) {
+        this.host.toast(text);
+    }
+
     /** 种下：扣种子、写存档、刷新这一格 */
     plantSeed(i: number, seedId: string) {
-        if (!player.plantCrop(i, seedId)) {
+        const res = player.plantCrop(i, seedId);
+        if (res === 'locked') {
+            this.host.toast('种子未解锁');
+            return;
+        }
+        if (res === 'no-seed') {
             this.host.toast('种子不足');
+            return;
+        }
+        if (res === 'no-stamina') {
+            this.host.toast('灵力不足');
             return;
         }
         this.refreshField(i);

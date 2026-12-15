@@ -1,14 +1,17 @@
 import { sys } from 'cc';
 import { GAME_CONFIG, debugOn } from '../constants/game-config';
-import { REALMS, DEFAULT_REALM_INDEX, realmAt, isBigBreak, realmTierIndex, realmTierLabel, REALM_TIER_COUNT } from '../constants/realms';
+import { REALMS, DEFAULT_REALM_INDEX, realmAt, realmTierIndex, realmTierLabel, REALM_TIER_COUNT } from '../constants/realms';
 import { cropRipeSec, cropOfSeed, CROPS } from '../constants/crops';
+import { SEEDS } from '../constants/seeds';
 import { FOREST_AREAS, ForestAreaDef } from '../constants/forest-areas';
 import { WATER_AREAS, WaterAreaDef } from '../constants/water-areas';
-import { breakPillFor, BreakPillDef } from '../constants/breakthrough-pills';
+import { breakPillById, BreakPillDef } from '../constants/breakthrough-pills';
+import { breakCostAt, BREAK_SEED_REWARD } from '../constants/tuning';
+import { itemById } from '../constants/items';
 
 const SAVE_KEY = 'yijianrudao_player_v1';
 /** 存档结构版本：改动默认背包/田地数据时 +1，读档时做一次性迁移 */
-const SAVE_VERSION = 15;
+const SAVE_VERSION = 16;
 
 /** 一次收获产出的一种物品 */
 export interface HarvestGain {
@@ -52,6 +55,8 @@ interface SaveData {
     fields?: string[];
     /** 种子背包：id → 数量 */
     seeds?: Record<string, number>;
+    /** 已解锁的种子：id → true（未解锁的即使有数量也不能种） */
+    unlockedSeeds?: Record<string, boolean>;
     /** 百草园作物：田格下标 → { 种子, 种下时间 } */
     crops?: Record<string, { seed: string; plantedAt: number }>;
     /** 离线自动收获开关 */
@@ -72,13 +77,33 @@ interface SaveData {
     savedAt?: number;
 }
 
+/** 活跃任务的一项奖励（界面显示与领取入账共用） */
+export interface TaskRewardItem {
+    /** 入包物品 id */
+    id: string;
+    name: string;
+    count: number;
+    /** bundles/plants 下的图名 */
+    art?: string;
+    /** resources/icon 下的图标名（如灵石） */
+    resourceIcon?: string;
+}
+
 /** 一次突破的前后对比数据，给结算面板用 */
 export interface BreakResult {
     realmFrom: string;
     realmTo: string;
     staminaFrom: number;
     staminaTo: number;
+    /** 突破前修为上限；突破后上限见 expNeed */
+    needFrom: number;
     expNeed: number;
+    /** 打坐修为 / 秒 */
+    speedFrom: number;
+    speedTo: number;
+    /** 灵力恢复 / 秒 */
+    recoveryFrom: number;
+    recoveryTo: number;
     /** 结算面板：星级（炼气一层=1 … 筑基初期=10） */
     levelFrom: number;
     levelTo: number;
@@ -88,6 +113,8 @@ export interface BreakResult {
     /** 突破赏赐 */
     rewardWood: number;
     rewardStone: number;
+    /** 突破赏赐里额外赠送的种子（每种作物各 BREAK_SEED_REWARD 颗） */
+    rewardSeeds: Array<{ seedId: string; name: string; art: string; count: number }>;
 }
 
 /**
@@ -123,6 +150,9 @@ class PlayerState {
         linggu: 3,
         qingyu_luobo: 3,
     };
+
+    /** 已解锁的种子（id → true）；新档全部未解锁，需要玩家花灵石解锁 */
+    unlockedSeeds: Record<string, boolean> = {};
 
     /** 百草园作物：田格下标 → { seed, plantedAt }，阶段按时间现算 */
     crops: Record<string, { seed: string; plantedAt: number }> = {};
@@ -170,8 +200,6 @@ class PlayerState {
         this.load();
         this.syncStamina();
         this.ensureDailyTasks();
-        // 开发期：按当前境界把可种作物的种子补齐（无存档的新档也走这里）
-        this.ensureDevSeeds();
         this.settleOfflineHarvest();
         // 青木林：把离线期间产出的青木补进账
         this.settleForests();
@@ -195,9 +223,19 @@ class PlayerState {
 
     // ---------------------------------------------------------------- 灵力
 
-    /** 每小时恢复量 */
+    /** 每秒恢复的灵力（按当前境界，见 realms.ts 的 recovery） */
+    regenPerSecond(): number {
+        return realmAt(this.realmIndex).recovery;
+    }
+
+    /** 每分钟恢复量（兼容旧调用，= 每秒 × 60） */
+    regenPerMinute(): number {
+        return this.regenPerSecond() * 60;
+    }
+
+    /** 每小时恢复量（= 每秒 × 3600） */
     regenPerHour(): number {
-        return GAME_CONFIG.staminaRegenPerHour;
+        return this.regenPerSecond() * 3600;
     }
 
     /** 把时间流逝换算成灵力，并推进计时点 */
@@ -214,7 +252,7 @@ class PlayerState {
             this.staminaAt = now;
             return;
         }
-        this.stamina = Math.min(max, this.stamina + dt * this.regenPerHour() / 3600);
+        this.stamina = Math.min(max, this.stamina + dt * this.regenPerSecond());
         this.staminaAt = now;
     }
 
@@ -227,7 +265,7 @@ class PlayerState {
     /** 回满剩余秒数 */
     secondsToFull(): number {
         this.syncStamina();
-        const perSec = this.regenPerHour() / 3600;
+        const perSec = this.regenPerSecond();
         if (perSec <= 0) return 0;
         return Math.ceil(Math.max(0, this.staminaMax - this.stamina) / perSec);
     }
@@ -237,14 +275,46 @@ class PlayerState {
         return debugOn(GAME_CONFIG.devNoCost);
     }
 
-    /** 消耗灵力；不够则返回 false */
+    /** 灵力免扣：单独一个开发开关（物资免扣不影响灵力，方便验灵力条） */
+    private get staminaFree(): boolean {
+        return debugOn(GAME_CONFIG.devNoStamina);
+    }
+
+    /** 消耗灵力；不够则返回 false（扣成功后广播，UI 可立刻刷新） */
     spendStamina(cost: number): boolean {
         this.syncStamina();
-        if (this.noCost) return true;
+        if (this.staminaFree) return true;
         if (this.stamina < cost) return false;
         this.stamina -= cost;
         this.save();
+        this.notifyStamina();
         return true;
+    }
+
+    /** 灵力够不够（会先按时间补算回复） */
+    canSpendStamina(cost: number): boolean {
+        if (this.staminaFree) return true;
+        this.syncStamina();
+        return this.stamina >= cost;
+    }
+
+    /** 灵力变化广播：种植/砍伐/垂钓/炼丹扣完后让灵力条立刻刷新 */
+    onStaminaChange(cb: () => void): () => void {
+        this.staminaCbs.push(cb);
+        return () => {
+            const i = this.staminaCbs.indexOf(cb);
+            if (i >= 0) this.staminaCbs.splice(i, 1);
+        };
+    }
+
+    private notifyStamina() {
+        for (const cb of this.staminaCbs) {
+            try {
+                cb();
+            } catch (e) {
+                console.warn('[player] 灵力回调异常', e);
+            }
+        }
     }
 
     // ---------------------------------------------------------------- 挂机
@@ -261,9 +331,14 @@ class PlayerState {
         return this.elapsedSec() >= this.capSec - 1;
     }
 
-    /** 当前境界的挂机修为产出 / 时（随境界成长） */
+    /** 当前境界的修炼速度：每秒涨多少点修为（realms.ts 的 cultivateSpeed） */
+    cultivateSpeed(): number {
+        return realmAt(this.realmIndex).cultivateSpeed || 0;
+    }
+
+    /** 当前境界的挂机修为产出 / 时（每秒速度 × 3600，给 UI 展示） */
     idleExpRate(): number {
-        return GAME_CONFIG.idleExpPerHour + this.realmIndex * GAME_CONFIG.idleExpPerRealm;
+        return this.cultivateSpeed() * 3600;
     }
 
     /** 当前境界的突破赏赐 */
@@ -274,9 +349,9 @@ class PlayerState {
         };
     }
 
-    /** 含零头的原始值（未取整） */
+    /** 含零头的原始值（未取整）：挂机秒数 × 每秒修为 */
     rawExp(): number {
-        return this.elapsedSec() / 3600 * this.idleExpRate() + this.expCarry;
+        return this.elapsedSec() * this.cultivateSpeed() + this.expCarry;
     }
 
     rawStone(): number {
@@ -374,23 +449,51 @@ class PlayerState {
     claim(kind: 'wood' | 'plant' | 'meditate'): boolean {
         if (!this.canClaim(kind)) return false;
         // 进度不扣减：领完后仍显示「已完成」时那一刻的数值，次日才清零
-        if (kind === 'wood') {
-            this.wood += GAME_CONFIG.taskRewardWood;
-        } else if (kind === 'plant') {
-            this.grain += GAME_CONFIG.taskRewardGrain;
-        } else {
-            this.stone += GAME_CONFIG.taskRewardStone;
+        for (const item of this.taskReward(kind)) {
+            this.addItem(item.id, item.count);
         }
         this.taskDone[kind] = true;
         this.save();
         return true;
     }
 
-    /** 任务完成后发的是什么（给界面文案用） */
-    taskReward(kind: 'wood' | 'plant' | 'meditate'): { name: string; amount: number } {
-        if (kind === 'wood') return { name: '青木', amount: GAME_CONFIG.taskRewardWood };
-        if (kind === 'plant') return { name: '灵谷', amount: GAME_CONFIG.taskRewardGrain };
-        return { name: '灵石', amount: GAME_CONFIG.taskRewardStone };
+    /**
+     * 任务完成后发什么（界面文案与领取入账共用这一份）：
+     * 伐木 → 当前大境界能砍的木材；种植 → 当前大境界解锁的每种作物各 taskCropReward 个；打坐 → 灵石。
+     */
+    taskReward(kind: 'wood' | 'plant' | 'meditate'): TaskRewardItem[] {
+        if (kind === 'wood') {
+            const woodId = breakCostAt(this.realmIndex).woodItem || 'wood';
+            const def = itemById(woodId);
+            return [{
+                id: woodId,
+                name: def ? def.name : '青木',
+                count: GAME_CONFIG.taskRewardWood,
+                art: def ? (def.plant || def.icon) : '青木',
+            }];
+        }
+        if (kind === 'plant') {
+            const tier = realmTierIndex(this.realmIndex);
+            const items: TaskRewardItem[] = [];
+            for (const c of CROPS) {
+                if (c.unlockRealmTier !== tier) continue;
+                const seedId = c.cropId.replace(/^crop_/, '');
+                const def = itemById(seedId);
+                items.push({
+                    id: seedId,
+                    name: c.cropName,
+                    count: GAME_CONFIG.taskCropReward,
+                    art: def ? (def.plant || def.icon) : '',
+                });
+            }
+            return items;
+        }
+        return [{
+            id: 'stone',
+            name: '灵石',
+            count: GAME_CONFIG.taskRewardStone,
+            resourceIcon: '灵石',
+        }];
     }
 
     // ---------------------------------------------------------------- 调试
@@ -402,7 +505,7 @@ class PlayerState {
     private applyBreakTestState() {
         if (!debugOn(GAME_CONFIG.debugBreakTest)) return;
 
-        this.realmIndex = 2;              // 炼气三层
+        this.realmIndex = DEFAULT_REALM_INDEX; // 跟新档默认境界一致（炼气一层）
         this.exp = this.need;             // 修为刚好顶到上限
         this.expCarry = 0;
         this.wood = Math.max(this.wood, 200);
@@ -458,19 +561,58 @@ class PlayerState {
         if (this.fields[this.fields.length - 1] !== 'locked') this.fields.push('locked');
     }
 
+    /** 种子是否已解锁 */
+    isSeedUnlocked(seedId: string): boolean {
+        return this.unlockedSeeds[seedId] === true;
+    }
+
+    /** 当前大境界是否达到解锁该种子的门槛 */
+    canUnlockSeed(seedId: string): boolean {
+        const c = cropOfSeed(seedId);
+        if (!c) return false;
+        return realmTierIndex(this.realmIndex) >= c.unlockRealmTier;
+    }
+
+    /** 种子单价（解锁价与购买价共用作物表的 seedPrice） */
+    seedPrice(seedId: string): number {
+        return cropOfSeed(seedId)?.seedPrice ?? 0;
+    }
+
     /**
-     * 开发期兜底：把「当前大境界及以下」可种的作物种子补到至少 3 颗，
-     * 免得新档背包空着没法试种。只在 devNoCost 打开时生效；
-     * 播种不扣种子同样走 devNoCost（见 plantCrop 的 noCost 分支）。
+     * 花灵石解锁一种种子（只解锁，不给种子）。
+     * 解锁与购买一律真实扣灵石，不跟 devNoCost 走，方便调试验证经济链路。
      */
-    private ensureDevSeeds() {
-        if (!debugOn(GAME_CONFIG.devNoCost)) return;
-        const tier = realmTierIndex(this.realmIndex);
-        for (const c of CROPS) {
-            if (c.unlockRealmTier > tier) continue;
-            const seedId = c.cropId.replace(/^crop_/, '');
-            if ((this.seeds[seedId] || 0) < 3) this.seeds[seedId] = 3;
-        }
+    unlockSeed(seedId: string): 'ok' | 'realm' | 'stone' | 'owned' | 'invalid' {
+        const c = cropOfSeed(seedId);
+        if (!c) return 'invalid';
+        if (this.isSeedUnlocked(seedId)) return 'owned';
+        if (!this.canUnlockSeed(seedId)) return 'realm';
+        if (this.stone < c.seedPrice) return 'stone';
+        this.stone -= c.seedPrice;
+        this.unlockedSeeds[seedId] = true;
+        this.save();
+        return 'ok';
+    }
+
+    /** 按当前灵石最多能买多少颗该种子（未解锁也按单价算，给快捷购买提示用） */
+    maxSeedsAffordable(seedId: string): number {
+        const price = this.seedPrice(seedId);
+        if (price <= 0) return 0;
+        return Math.max(0, Math.floor(this.stone / price));
+    }
+
+    /** 快捷购买：已解锁种子按单价扣灵石并入包 */
+    buySeed(seedId: string, count: number): 'ok' | 'locked' | 'no-stone' | 'invalid' {
+        const c = cropOfSeed(seedId);
+        if (!c) return 'invalid';
+        if (!this.isSeedUnlocked(seedId)) return 'locked';
+        if (!Number.isInteger(count) || count < 1) return 'invalid';
+        const total = c.seedPrice * count;
+        if (this.stone < total) return 'no-stone';
+        this.stone -= total;
+        this.seeds[seedId] = (this.seeds[seedId] || 0) + count;
+        this.save();
+        return 'ok';
     }
 
     /** 某一格上的作物数据 */
@@ -478,16 +620,22 @@ class PlayerState {
         return this.crops[String(i)] || null;
     }
 
-    /** 种下一颗种子：扣背包、记录时间、存档；种子不足返回 false */
-    plantCrop(i: number, seedId: string): boolean {
+    /**
+     * 种下一颗种子：扣种子 + 扣灵力（数量看作物配置的 plantStamina）、记录时间、存档。
+     * 返回 'ok' / 'no-seed'（种子不足）/ 'no-stamina'（灵力不足），方便 UI 分别提示。
+     */
+    plantCrop(i: number, seedId: string): 'ok' | 'no-seed' | 'no-stamina' | 'locked' {
+        if (!this.isSeedUnlocked(seedId)) return 'locked';
         const left = this.seeds[seedId] || 0;
-        if (left <= 0 && !this.noCost) return false;
+        if (left <= 0 && !this.noCost) return 'no-seed';
+        const cost = cropOfSeed(seedId)?.plantStamina ?? 1;
+        if (!this.spendStamina(cost)) return 'no-stamina';
         if (!this.noCost) this.seeds[seedId] = left - 1;
         this.crops[String(i)] = { seed: seedId, plantedAt: Date.now() };
         // 任务「种植」计数跟着真实播种走
         this.plantTimes += 1;
         this.save();
-        return true;
+        return 'ok';
     }
 
     /** 消耗木材（开发模式不扣），成功返回 true */
@@ -627,6 +775,9 @@ class PlayerState {
         return this.items[id] || 0;
     }
 
+    /** 灵力变化回调（UI 订阅用） */
+    private staminaCbs: Array<() => void> = [];
+
     /** 加物品：货币类记到玩家字段，其余进材料背包 */
     addItem(id: string, amount: number) {
         if (amount <= 0) return;
@@ -750,12 +901,13 @@ class PlayerState {
     startForest(id: string): boolean {
         if (!this.forestUnlocked(id) || this.forestChopping(id)) return false;
         if (this.forestBusyByOther(id)) return false;
-        if (!this.spendStamina(GAME_CONFIG.forestStartStamina)) return false;
+        // 容器缺失（理论上 finalizeSaveState 已补齐）：先判再扣灵力，别白扣
         const st = this.forests[id];
-        if (st) {
-            st.since = Date.now();
-            st.round = 0;
-        }
+        if (!st) return false;
+        // 消耗量按树种配置（青木树 1 → 月华古树 20）
+        if (!this.spendStamina(this.areaOf(id)?.startStamina ?? 1)) return false;
+        st.since = Date.now();
+        st.round = 0;
         this.save();
         return true;
     }
@@ -867,12 +1019,13 @@ class PlayerState {
     startWater(id: string): boolean {
         if (!this.waterUnlocked(id) || this.waterFishing(id)) return false;
         if (this.waterBusyByOther(id)) return false;
-        if (!this.spendStamina(GAME_CONFIG.forestStartStamina)) return false;
+        // 容器缺失时明确失败（同 startForest）
         const st = this.waters[id];
-        if (st) {
-            st.since = Date.now();
-            st.round = 0;
-        }
+        if (!st) return false;
+        // 消耗量按水域配置（灵须小鲫 1 → 太阴冰鳐 20）
+        if (!this.spendStamina(this.waterAreaOf(id)?.startStamina ?? 1)) return false;
+        st.since = Date.now();
+        st.round = 0;
         this.save();
         return true;
     }
@@ -952,12 +1105,14 @@ class PlayerState {
     lastBreak: BreakResult | null = null;
 
     /**
-     * 这次突破额外要的那颗破境丹：小境界不需要，大境界要 1 颗对应丹。
-     * 目标档位没有丹方（渡劫及以后）时返回 null。
+     * 这次突破额外要的那颗破境丹：由 tuning.ts 的 BREAK_COSTS 指定（没填 pill = 不需要）。
+     * 指定的丹 id 找不到定义时按不需要处理。
      */
     get breakPillNeed(): { def: BreakPillDef; need: number; have: number } | null {
-        if (!isBigBreak(this.realmIndex)) return null;
-        const def = breakPillFor(realmTierIndex(this.realmIndex + 1));
+        if (this.realmIndex >= REALMS.length - 1) return null;
+        const id = breakCostAt(this.realmIndex).pill;
+        if (!id) return null;
+        const def = breakPillById(id);
         if (!def) return null;
         return { def, need: 1, have: this.itemCount(def.id) };
     }
@@ -967,12 +1122,13 @@ class PlayerState {
         if (this.realmIndex >= REALMS.length - 1) return null;
         if (this.exp < this.need) return null;
 
-        const big = isBigBreak(this.realmIndex);
-        const wood = big ? GAME_CONFIG.breakWoodBig : GAME_CONFIG.breakWoodSmall;
-        const stone = big ? GAME_CONFIG.breakStoneBig : GAME_CONFIG.breakStoneSmall;
+        const cost = breakCostAt(this.realmIndex);
+        const wood = cost.wood;
+        const woodId = cost.woodItem || 'wood';
+        const stone = cost.stone;
         // 跨大境界还要一颗对应破境丹
         const pill = this.breakPillNeed;
-        if (!this.noCost && (this.wood < wood || this.stone < stone)) {
+        if (!this.noCost && (this.itemCount(woodId) < wood || this.stone < stone)) {
             return null;
         }
         if (!this.noCost && pill && pill.have < pill.need) return null;
@@ -984,7 +1140,7 @@ class PlayerState {
         const reward = this.breakReward();
 
         if (!this.noCost) {
-            this.wood -= wood;
+            this.removeItem(woodId, wood);
             this.stone -= stone;
             if (pill) this.removeItem(pill.def.id, pill.need);
         }
@@ -997,21 +1153,39 @@ class PlayerState {
         // 突破赏赐入账
         this.wood += reward.wood;
         this.stone += reward.stone;
-        this.save();
 
         const to = realmAt(this.realmIndex);
+        // 每次突破都按突破后的大境界，赠送该档全部作物的种子各 BREAK_SEED_REWARD 颗
+        const rewardSeeds: Array<{ seedId: string; name: string; art: string; count: number }> = [];
+        const targetTier = realmTierIndex(this.realmIndex);
+        for (const c of CROPS) {
+            if (c.unlockRealmTier !== targetTier) continue;
+            const seedId = c.cropId.replace(/^crop_/, '');
+            const seed = SEEDS.find((s) => s.id === seedId);
+            if (!seed) continue;
+            this.seeds[seedId] = (this.seeds[seedId] || 0) + BREAK_SEED_REWARD;
+            rewardSeeds.push({ seedId, name: seed.name, art: seed.crop, count: BREAK_SEED_REWARD });
+        }
+        this.save();
+
         this.lastBreak = {
             realmFrom: from.name,
             realmTo: to.name,
             staminaFrom,
             staminaTo: to.staminaMax,
+            needFrom: from.need,
             expNeed: to.need,
+            speedFrom: from.cultivateSpeed,
+            speedTo: to.cultivateSpeed,
+            recoveryFrom: from.recovery,
+            recoveryTo: to.recovery,
             levelFrom,
             levelTo: this.realmIndex + 1,
             idleFrom,
             idleTo: this.idleExpRate(),
             rewardWood: reward.wood,
             rewardStone: reward.stone,
+            rewardSeeds,
         };
 
         // 调试模式：结算数据已经拿到，立刻退回「三层可突破」，方便反复测试
@@ -1042,6 +1216,11 @@ class PlayerState {
 
     /** 上一次真正落盘的时间（0 = 老存档没有这个字段） */
     savedAt = 0;
+    /**
+     * 启动时本地有没有读到存档（清缓存 / 新装 = false）。
+     * 只在 load() 里定一次，之后任何 save() 都不会改——云存档靠它判断「是不是新装」。
+     */
+    hadLocalSave = false;
     /** 脏标记：settle 这类高频路径只标脏，由 flush 统一落盘 */
     private dirty = false;
     /** 落盘成功后的回调（云同步挂在这个口子上） */
@@ -1080,6 +1259,7 @@ class PlayerState {
             taskDone: { ...this.taskDone },
             fields: this.fields.slice(),
             seeds: { ...this.seeds },
+            unlockedSeeds: { ...this.unlockedSeeds },
             crops: { ...this.crops },
             offlineAutoHarvest: this.offlineAutoHarvest,
             forests: { ...this.forests },
@@ -1135,22 +1315,22 @@ class PlayerState {
         this.saveNow();
     }
 
-    /** 读本地存档并应用（构造时调一次） */
+    /** 读本地存档并应用（构造时调一次）；没有存档 / 解析失败按新档收尾 */
     private load() {
-        let raw: string | null = null;
+        let d: SaveData | null = null;
         try {
-            raw = sys.localStorage.getItem(SAVE_KEY);
+            const raw = sys.localStorage.getItem(SAVE_KEY);
+            if (raw) d = JSON.parse(raw) as SaveData;
         } catch (e) {
+            d = null; // 存储不可用 / 数据损坏：按新档处理
+        }
+        if (d) {
+            this.hadLocalSave = true;
+            this.applySave(d);
             return;
         }
-        if (!raw) return;
-        let d: SaveData;
-        try {
-            d = JSON.parse(raw) as SaveData;
-        } catch (e) {
-            return; // 数据损坏时用默认值
-        }
-        this.applySave(d);
+        // 新档：没有存档也要把 forests/waters/田地这些容器补齐
+        this.finalizeSaveState();
     }
 
     /**
@@ -1246,6 +1426,13 @@ class PlayerState {
                     if (typeof v === 'number' && v > 0) next[k] = Math.floor(v);
                 }
                 this.seeds = next;
+            }
+            // 已解锁种子：只认种子表里存在的 id
+            this.unlockedSeeds = {};
+            if (d.unlockedSeeds && typeof d.unlockedSeeds === 'object') {
+                for (const s of SEEDS) {
+                    if (d.unlockedSeeds[s.id] === true) this.unlockedSeeds[s.id] = true;
+                }
             }
             // 旧存档的种子目录/数量（v1 占位目录、v2 已被种空）统一补成默认 3 颗灵谷
             const ver = typeof d.ver === 'number' ? d.ver : 1;
@@ -1351,10 +1538,31 @@ class PlayerState {
             }
             // v15：中间停止炼制改成「材料全额退还」，退还要靠这一炉的材料清单。
             //      老存档已经开着的炉没有清单，停止时就退不了（不凭空造材料），这是可接受的过渡。
+            // v16：种子改成「先解锁才能播种 / 购买」。
+            //      老存档按旧规则迁移：有库存的种子、以及当前大境界及以下原本就可用的种子，自动记为已解锁
+            if (ver < 16) {
+                const tier = realmTierIndex(this.realmIndex);
+                for (const s of SEEDS) {
+                    const c = cropOfSeed(s.id);
+                    if (!c) continue;
+                    if ((this.seeds[s.id] || 0) > 0 || c.unlockRealmTier <= tier) {
+                        this.unlockedSeeds[s.id] = true;
+                    }
+                }
+            }
 
         } catch (e) {
             // 数据损坏时用默认值
         }
+        this.finalizeSaveState();
+    }
+
+    /**
+     * 读档 / 新档共用的收尾：数值夹取 + 补齐运行时容器 + 调试状态。
+     * 新档（没有本地存档）也必须跑一遍，否则 forests / waters 是空对象，
+     * 砍伐/垂钓会「提示成功但状态没变」。
+     */
+    private finalizeSaveState() {
         // 修为不超过当前境界的突破上限（旧存档可能带着超出的数值）
         this.exp = Math.min(this.exp, this.need);
         this.stamina = Math.min(this.stamina, this.staminaMax);

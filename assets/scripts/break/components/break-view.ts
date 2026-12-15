@@ -54,7 +54,7 @@ export function buildBreakView(panel: BreakPanel) {
     track.setPosition(0, barY, 0);
     const tg = track.addComponent(Graphics);
     // 底色：半透明白，压在深色背景上像磨砂玻璃
-    tg.fillColor = withAlpha(Color.WHITE, 110);
+    tg.fillColor = withAlpha(colorOf('onAccent'), 110);
     tg.roundRect(-BAR_W / 2, -BAR_H / 2, BAR_W, BAR_H, BAR_H / 2);
     tg.fill();
 
@@ -275,6 +275,8 @@ export function buildBreakView(panel: BreakPanel) {
     }
     panel.missLabel = addLabel(panel.node, '', 13, colorOf('warn'), 24, -H / 2 + 196);
     panel.missLabel.node.getComponent(UITransform)!.setAnchorPoint(1, 0.5);
+    // 先隐藏底部「缺少材料」提示行，代码保留方便以后恢复
+    panel.missLabel.node.active = false;
 
     // “前往”小链接（独立节点，方便点击）
     const linkNode = new Node('gotoLink');
@@ -282,6 +284,7 @@ export function buildBreakView(panel: BreakPanel) {
     linkNode.addComponent(UITransform).setContentSize(120, 30);
     panel.node.addChild(linkNode);
     linkNode.setPosition(34, -H / 2 + 196, 0);
+    linkNode.active = false;
     const ll = linkNode.addComponent(Label);
     ll.string = '前往获取 ›';
     ll.fontSize = fs(13);

@@ -7,7 +7,7 @@ export const GAME_CONFIG = {
      * 开发调试模式：true 时下面所有调试开关才生效，并且不会扣任何物资。
      * 打包（测试包 / 正式包）必须保持 false。
      */
-    devMode: true,
+    devMode: false,
 
     /**
      * 微信云开发环境 ID（云存档用）。
@@ -23,7 +23,7 @@ export const GAME_CONFIG = {
     debugCloud: true,
 
     /**
-     * 调试开关：固定「炼气三层 + 修为满 + 材料足」，方便反复测突破演出
+     * 调试开关：固定「默认境界（炼气一层）+ 修为满 + 材料足」，方便反复测突破演出
      * 只在 devMode 打开时生效
      */
     debugBreakTest: false,
@@ -31,11 +31,21 @@ export const GAME_CONFIG = {
     /** 突破成功后是否弹「突破成功 + 属性对比」结算面板；false 则只放演出不弹窗 */
     showBreakResultPanel: true,
 
+    /** 游戏版本号（设置弹框显示用；发版时手改，和 changelog.ts 的编号对齐） */
+    version: '0.0.20',
+
     /**
-     * 开发模式：不消耗任何物资（体力/突破材料/解锁木材/种子）
-     * 只在 devMode 打开时生效
+     * 开发模式：不消耗任何物资（突破材料/解锁木材/种子/炼丹材料）
+     * 只在 devMode 打开时生效；灵力另有 devNoStamina 单独控制
      */
     devNoCost: true,
+
+    /**
+     * 开发期：灵力是否也免扣（物资由 devNoCost 管）。
+     * 默认 false —— devMode 下灵力也真实扣，方便验证消耗与灵力条；
+     * 嫌测试麻烦时再临时打开。
+     */
+    devNoStamina: false,
 
     /** 全局字号缩放：所有 UI 文字统一乘这个数 */
     fontScale: 1.25,
@@ -54,12 +64,9 @@ export const GAME_CONFIG = {
 
     /** 挂机收益封顶时长（小时） */
     idleCapHours: 8,
-    /** 挂机每小时产出修为 */
-    idleExpPerHour: 90,
+    // 挂机修为速度改为按境界走：realms.ts 的 cultivateSpeed（多少秒涨 1 点修为）
     /** 挂机每小时产出灵石 */
     idleStonePerHour: 10,
-    /** 每提升一个境界，挂机修为/时的增量 */
-    idleExpPerRealm: 5,
 
     /** 突破赏赐：青木基础值 + 每境界增量 */
     breakRewardWoodBase: 30,
@@ -69,20 +76,20 @@ export const GAME_CONFIG = {
     breakRewardStonePerRealm: 35,
 
     /** 灵力基础恢复：每小时 12 点（= 每 5 分钟 1 点） */
-    staminaRegenPerHour: 12,
+    // 灵力恢复速度按境界走：realms.ts 的 recovery（每秒多少点），这里不再放全局值
     /** 签到奖励：修为（修为满了就不发） */
     signRewardExp: 50,
     /** 签到奖励：灵石 */
     signRewardStone: 10,
     /** 签到奖励：青木 */
     signRewardWood: 5,
-    /** 小境界突破：青木 */
+    /** 小境界突破：青木（默认兜底；实际以 tuning.ts 的 BREAK_COSTS 为准） */
     breakWoodSmall: 50,
-    /** 小境界突破：灵石 */
+    /** 小境界突破：灵石（默认兜底；实际以 tuning.ts 的 BREAK_COSTS 为准） */
     breakStoneSmall: 30,
-    /** 大境界突破：青木 */
+    /** 大境界突破：青木（默认兜底；实际以 tuning.ts 的 BREAK_COSTS 为准） */
     breakWoodBig: 100,
-    /** 大境界突破：灵石 */
+    /** 大境界突破：灵石（默认兜底；实际以 tuning.ts 的 BREAK_COSTS 为准） */
     breakStoneBig: 60,
     // 大境界突破额外还要 1 颗对应破境丹，见 breakthrough-pills.ts（不再用妖丹）
 
@@ -93,19 +100,15 @@ export const GAME_CONFIG = {
     /** 打坐任务：需要修为 */
     meditateNeed: 300,
 
-    /** 活跃任务奖励：伐木 → 青木 */
+    /** 活跃任务奖励：伐木 → 当前大境界的木材（数量） */
     taskRewardWood: 20,
-    /** 活跃任务奖励：种植 → 灵谷 */
-    taskRewardGrain: 30,
+    /** 活跃任务奖励：种植 → 当前大境界每种作物各给这么多 */
+    taskCropReward: 5,
     /** 活跃任务奖励：打坐 → 灵石 */
     taskRewardStone: 20,
 
-    /** 砍树消耗灵力 */
-    chopCost: 5,
-    /** 青木林：点「开始砍伐」消耗灵力 */
-    forestStartStamina: 1,
-    /** 种田消耗灵力 */
-    plantCost: 10,
+    // 灵力消耗按各自配置表来：种植看 crops.ts 的 plantStamina、砍伐看 forest-areas 的 startStamina、
+    // 垂钓看 water-areas 的 startStamina、炼丹看丹方的 craftStamina。这里不再放统一单价。
     /** 灵域·百草园：嫩芽阶段时长（秒） */
     cropSproutSec: 60,
     /** 灵域·百草园：生长中阶段时长（秒），过后成熟 */

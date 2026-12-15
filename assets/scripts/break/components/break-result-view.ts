@@ -9,14 +9,15 @@ import {
     Layers, resources, view, Color, Vec2, Vec3, tween, UIOpacity, EventTouch,
 } from 'cc';
 import { colorOf, withAlpha } from '../../shared/constants/game-colors';
-import { realmSubIndex } from '../../shared/constants/realms';
+import { realmBadgeName, realmSubIndex, realmTierIndex } from '../../shared/constants/realms';
+import { realmUnlockGroups, RealmUnlockGroup } from '../../shared/constants/realm-unlocks';
 import { BreakResult } from '../../shared/services/player-state';
 import { addLabel } from '../utils/label-factory';
-import { loadPlantFrameByName } from '../../shared/services/bundle-frames';
+import { loadBundleFrame, loadPlantFrameByName } from '../../shared/services/bundle-frames';
+import { fs } from '../../shared/constants/game-config';
 
 export class BreakResultView {
-    /** 炼气徽章 / 小星星（缓存资源帧） */
-    private badgeFrame: SpriteFrame | null = null;
+    /** 小星星（缓存资源帧） */
     private starFrame: SpriteFrame | null = null;
 
     constructor(
@@ -92,21 +93,52 @@ export class BreakResultView {
         this.addBadge(card, 170, 272, res.levelTo, res.realmTo);
         this.addArrow(card, 0, 272);
 
-        // ---------------- 第三层：属性与赏赐块
+        // ---------------- 第三层：属性 + 赏赐 + 本境界解锁内容
+        const BLOCK_H = 350;
         const block = new Node('statBlock');
         block.layer = Layers.Enum.UI_2D;
-        block.addComponent(UITransform).setContentSize(520, 330);
+        block.addComponent(UITransform).setContentSize(520, BLOCK_H);
         card.addChild(block);
         block.setPosition(0, -30, 0);
         const bg = block.addComponent(Graphics);
         // 浅灰绿半透明，和米黄主卡片区分开
         bg.fillColor = withAlpha(colorOf('statBg'), 215);
-        bg.roundRect(-260, -165, 520, 330, 20);
+        bg.roundRect(-260, -BLOCK_H / 2, 520, BLOCK_H, 20);
         bg.fill();
 
-        this.addStatRow(block, '灵力上限', res.staminaTo, res.staminaTo - res.staminaFrom, 104);
-        this.addStatRow(block, '挂机收益 / 时', res.idleTo, res.idleTo - res.idleFrom, 40);
-        this.addRewardRow(block, '突破赏赐', res.rewardWood, res.rewardStone, -52);
+        // 第 1~4 行：修为上限 / 打坐修为每秒 / 灵力上限 / 灵力恢复每秒
+        this.addStatRow(block, '修为上限', res.expNeed, res.expNeed - res.needFrom, 140);
+        this.addStatRow(block, '打坐修为/秒', res.speedTo, res.speedTo - res.speedFrom, 106);
+        this.addStatRow(block, '灵力上限', res.staminaTo, res.staminaTo - res.staminaFrom, 72);
+        this.addStatRow(block, '灵力恢复/秒', res.recoveryTo, res.recoveryTo - res.recoveryFrom, 38);
+
+        // 分隔线
+        bg.lineWidth = 1;
+        bg.strokeColor = withAlpha(colorOf('pillText'), 35);
+        bg.moveTo(-230, 16);
+        bg.lineTo(230, 16);
+        bg.stroke();
+
+        // 突破赏赐：数值直接取本次实际入账的 rewardWood / rewardStone
+        this.addRewardRow(block, '突破赏赐', res.rewardWood, res.rewardStone, -4);
+
+        // 赏赐里的种子：与本次实际加到 player.seeds 的数据同源
+        const hasSeeds = !!res.rewardSeeds && res.rewardSeeds.length > 0;
+        if (hasSeeds) this.addSeedRewardRow(block, res.rewardSeeds, -28);
+
+        const bottomLineY = hasSeeds ? -44 : -24;
+        bg.strokeColor = withAlpha(colorOf('pillText'), 35);
+        bg.moveTo(-230, bottomLineY);
+        bg.lineTo(230, bottomLineY);
+        bg.stroke();
+
+        // 第 5 行：按突破后大境界取本档解锁内容（种植 / 砍伐 / 钓鱼 / 丹方）
+        const targetTier = realmTierIndex(res.levelTo - 1);
+        const groups = realmUnlockGroups(targetTier);
+        const groupsY = hasSeeds ? -62 : -44;
+        for (let i = 0; i < groups.length; i += 1) {
+            this.addUnlockRow(block, groups[i], groupsY - i * 26);
+        }
 
         // ---------------- 第四层：广告翻倍（暂无事件）
         const ad = new Node('adBtn');
@@ -125,14 +157,14 @@ export class BreakResultView {
         ad.addChild(play);
         play.setPosition(-128, 0, 0);
         const pg = play.addComponent(Graphics);
-        pg.fillColor = Color.WHITE;
+        pg.fillColor = colorOf('onAccent');
         pg.moveTo(-8, 12);
         pg.lineTo(13, 0);
         pg.lineTo(-8, -12);
         pg.close();
         pg.fill();
 
-        const adText = addLabel(ad, '观看视频，双倍赏赐', 19, Color.WHITE, -108, 0, true);
+        const adText = addLabel(ad, '观看视频，双倍赏赐', 19, colorOf('onAccent'), -108, 0, true);
         adText.node.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
         ad.on(Node.EventType.TOUCH_END, () => this.toast('广告功能暂未开放'));
 
@@ -163,24 +195,23 @@ export class BreakResultView {
         const name = addLabel(parent, realmName, 16, colorOf('inkCyan'), x, y + 66, true);
         name.node.getComponent(UITransform)!.setAnchorPoint(0.5, 0.5);
 
-        const n = new Node('badge');
-        n.layer = Layers.Enum.UI_2D;
-        n.addComponent(UITransform).setContentSize(80, 80);
-        parent.addChild(n);
-        n.setPosition(x, y, 0);
+        // 按所属大境界取徽章（bundles/icons）；仙界 / 圣境暂无图，只显示境界名与星星
+        const badgeName = realmBadgeName(level - 1);
+        if (badgeName) {
+            const n = new Node('badge');
+            n.layer = Layers.Enum.UI_2D;
+            n.addComponent(UITransform).setContentSize(80, 80);
+            parent.addChild(n);
+            n.setPosition(x, y, 0);
 
-        const sp = n.addComponent(Sprite);
-        sp.sizeMode = Sprite.SizeMode.CUSTOM;
-        sp.trim = false;
-        if (this.badgeFrame) {
-            sp.spriteFrame = this.badgeFrame;
-        } else {
-            resources.load('icon/炼气期徽章/spriteFrame', SpriteFrame, (err, f) => {
-                if (err || !f) {
-                    console.warn('[BreakPanel] 炼气期徽章加载失败', err);
+            const sp = n.addComponent(Sprite);
+            sp.sizeMode = Sprite.SizeMode.CUSTOM;
+            sp.trim = false;
+            loadBundleFrame(`icons/${badgeName}`, (f) => {
+                if (!f) {
+                    console.warn('[BreakPanel] 境界徽章加载失败', badgeName);
                     return;
                 }
-                this.badgeFrame = f;
                 if (sp.isValid) sp.spriteFrame = f;
             });
         }
@@ -266,16 +297,104 @@ export class BreakResultView {
         op.opacity = alpha;
     }
 
+    /** 赏赐种子一行：图标 + 「种子名 xN」 */
+    private addSeedRewardRow(
+        block: Node,
+        seeds: Array<{ seedId: string; name: string; art: string; count: number }>,
+        y: number,
+    ) {
+        const label = addLabel(block, '解锁种子：', 13, withAlpha(colorOf('pillText'), 225), -228, y);
+        label.node.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
+
+        let x = -145;
+        for (const seed of seeds) {
+            const icon = new Node('rewardSeedIcon');
+            icon.layer = Layers.Enum.UI_2D;
+            icon.addComponent(UITransform).setContentSize(18, 18);
+            block.addChild(icon);
+            icon.setPosition(x + 9, y, 0);
+
+            const sp = icon.addComponent(Sprite);
+            sp.sizeMode = Sprite.SizeMode.CUSTOM;
+            sp.trim = true;
+            loadPlantFrameByName(seed.art, (frame) => {
+                if (frame && sp.isValid) sp.spriteFrame = frame;
+            });
+
+            const text = `${seed.name} x${seed.count}`;
+            const name = addLabel(block, text, 12, colorOf('ink'), x + 22, y);
+            name.node.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
+            x += 18 + 4 + this.textW(text, fs(12)) + 12;
+        }
+    }
+
+    /** 本境界解锁的一行：分类名 + 若干「图标 + 名称」 */
+    private addUnlockRow(block: Node, group: RealmUnlockGroup, y: number) {
+        const label = addLabel(block, group.label, 12, colorOf('inkCyan'), -240, y, true);
+        label.node.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
+
+        let x = -200;
+        for (const entry of group.entries) {
+            const icon = new Node('unlockIcon');
+            icon.layer = Layers.Enum.UI_2D;
+            icon.addComponent(UITransform).setContentSize(18, 18);
+            block.addChild(icon);
+            icon.setPosition(x + 9, y, 0);
+
+            if (entry.plantArt) {
+                const sp = icon.addComponent(Sprite);
+                sp.sizeMode = Sprite.SizeMode.CUSTOM;
+                sp.trim = true;
+                loadPlantFrameByName(entry.plantArt, (frame) => {
+                    if (frame && sp.isValid) sp.spriteFrame = frame;
+                });
+            } else if (entry.bundleIcon) {
+                const sp = icon.addComponent(Sprite);
+                sp.sizeMode = Sprite.SizeMode.CUSTOM;
+                sp.trim = true;
+                loadBundleFrame(`icons/${entry.bundleIcon}`, (frame) => {
+                    if (frame && sp.isValid) sp.spriteFrame = frame;
+                });
+            } else {
+                // 还没有丹药美术的普通丹方：画一个占位色点
+                const g = icon.addComponent(Graphics);
+                g.fillColor = colorOf(entry.colorKey || 'ink');
+                g.circle(0, 0, 6);
+                g.fill();
+            }
+
+            const name = addLabel(block, entry.name, 11, withAlpha(colorOf('pillText'), 235), x + 22, y);
+            name.node.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
+            x += 18 + 4 + this.textW(entry.name, fs(11)) + 10;
+        }
+    }
+
+    /** 粗估文字宽度：中文按一个字宽，数字按 0.56 字宽 */
+    private textW(text: string, size: number): number {
+        let w = 0;
+        for (let i = 0; i < text.length; i += 1) {
+            const c = text.charCodeAt(i);
+            w += (c >= 48 && c <= 57) ? size * 0.56 : size;
+        }
+        return w;
+    }
+
     /** 属性一行：左标签，右侧「新数值」+ 绿色 (+增量) */
     private addStatRow(block: Node, label: string, value: number, delta: number, y: number) {
         const l = addLabel(block, label, 15, withAlpha(colorOf('pillText'), 225), -228, y);
         l.node.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
 
-        const v = addLabel(block, `${value}`, 19, colorOf('ink'), 40, y, true);
+        const v = addLabel(block, `${this.numText(value)}`, 19, colorOf('ink'), 40, y, true);
         v.node.getComponent(UITransform)!.setAnchorPoint(1, 0.5);
 
-        const d = addLabel(block, `(+${delta})`, 16, colorOf('upGreen'), 52, y, true);
+        const d = addLabel(block, `(+${this.numText(delta)})`, 16, colorOf('upGreen'), 52, y, true);
         d.node.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
+    }
+
+    /** 数值文本：最多保留三位小数，去掉多余的 0（适配 0.5 修为/秒、0.112 灵力恢复/秒这类小数） */
+    private numText(n: number): string {
+        if (!isFinite(n)) return '0';
+        return String(Math.round(n * 1000) / 1000);
     }
 
     /** 突破赏赐一行：图标 + x数量 */

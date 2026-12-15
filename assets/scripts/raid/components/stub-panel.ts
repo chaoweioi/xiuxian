@@ -32,7 +32,7 @@ export class StubPanel extends Component {
         card.setPosition(0, (topY + bottomY) / 2, 0);
 
         const g = card.addComponent(Graphics);
-        g.fillColor = withAlpha(Color.WHITE, 215);
+        g.fillColor = withAlpha(colorOf('cardBg'), 215);
         g.roundRect(-CARD_W / 2, -CARD_H / 2, CARD_W, CARD_H, 26);
         g.fill();
         g.lineWidth = 1.5;

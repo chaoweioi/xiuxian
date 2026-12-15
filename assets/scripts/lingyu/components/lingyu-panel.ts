@@ -102,6 +102,8 @@ export class LingyuPanel extends Component {
     private bagBtn: Node | null = null;
     /** 背包打开时把数量同步到界面；关闭后调用会被内部忽略 */
     private bagRefresh: (() => void) | null = null;
+    /** player.onStaminaChange 的取消函数 */
+    private offStamina: (() => void) | null = null;
 
     /** 传给子视图的 addLabel：保持 this 绑定 */
     private readonly addLabelFn: AddLabelFn = (parent, text, size, color, x, y, ax, ay, bold) =>
@@ -110,6 +112,12 @@ export class LingyuPanel extends Component {
     onLoad() {
         this.build();
         this.stamina.refresh();
+        // 灵力一扣（种植/砍伐/垂钓/炼丹）立刻刷新左下角灵力条，不等 0.25 秒轮询
+        this.offStamina = player.onStaminaChange(() => this.stamina.refresh());
+    }
+
+    onDestroy() {
+        if (this.offStamina) this.offStamina();
     }
 
     /** 每次切到灵域：把冷启动时离线自动收获的结果提示一次 */
@@ -204,7 +212,7 @@ export class LingyuPanel extends Component {
 
         // 常驻入口用白底描边，不跟金 / 灰的行动按钮抢注意力
         const g = btn.addComponent(Graphics);
-        g.fillColor = withAlpha(Color.WHITE, 240);
+        g.fillColor = withAlpha(colorOf('cardBg'), 240);
         g.roundRect(-bw / 2, -bh / 2, bw, bh, bh / 2);
         g.fill();
         g.lineWidth = 1.5;
@@ -818,7 +826,7 @@ export class LingyuPanel extends Component {
         card.addComponent(UITransform).setContentSize(cardW, cardH);
         root.addChild(card);
         const cg = card.addComponent(Graphics);
-        cg.fillColor = withAlpha(Color.WHITE, 250);
+        cg.fillColor = withAlpha(colorOf('cardBg'), 250);
         cg.roundRect(-cardW / 2, -cardH / 2, cardW, cardH, 24);
         cg.fill();
         cg.lineWidth = 1.5;
@@ -867,7 +875,7 @@ export class LingyuPanel extends Component {
         attachOverlay(this.node, n);
         n.setPosition(0, vis.height * 0.12, 0);
         const g = n.addComponent(Graphics);
-        g.fillColor = withAlpha(Color.WHITE, 245);
+        g.fillColor = withAlpha(colorOf('cardBg'), 245);
         g.roundRect(-210, -32, 420, 64, 16);
         g.fill();
         this.addLabel(n, text, 16, colorOf('ink'), 0, 0, 0.5, 0.5, true);

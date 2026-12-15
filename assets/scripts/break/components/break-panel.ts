@@ -5,9 +5,11 @@ import {
 import { colorOf, withAlpha } from '../../shared/constants/game-colors';
 import { GAME_CONFIG, fs } from '../../shared/constants/game-config';
 import { player, BreakResult } from '../../shared/services/player-state';
-import { isBigBreak, REALMS } from '../../shared/constants/realms';
+import { REALMS } from '../../shared/constants/realms';
+import { breakCostAt } from '../../shared/constants/tuning';
 import { BreakPillDef } from '../../shared/constants/breakthrough-pills';
-import { loadBundleFrame } from '../../shared/services/bundle-frames';
+import { loadBundleFrame, loadPlantFrameByName } from '../../shared/services/bundle-frames';
+import { itemById } from '../../shared/constants/items';
 import { cloudSave } from '../../shared/services/cloud-save';
 import {
     BAR_W, BAR_H, FORMATION_SIZE, CHAR_W, CHAR_H, SPIN_DEG_PER_SEC, WAVE_SIZE, TOP_SHIFT,
@@ -45,6 +47,8 @@ export class BreakPanel extends Component {
     pillSig = '';
     /** 第三颗胶囊（破境丹）当前显示的图名，用来避免重复加载 */
     pillIconKey = '';
+    /** 第一颗胶囊（木材）当前显示的图名，用来避免重复加载 */
+    woodIconKey = '';
     missLabel: Label = null!;
     missLink: Label = null!;
 
@@ -168,20 +172,21 @@ export class BreakPanel extends Component {
         return this.resultView;
     }
 
-    /** 本次突破需要的材料：小境界只要青木+灵石，跨大境界再加 1 颗对应破境丹 */
+    /** 本次突破需要的材料：按境界从 tuning.ts 的 BREAK_COSTS 取，丹药走 player.breakPillNeed */
     private cost() {
-        const big = isBigBreak(player.realmIndex);
+        const c = breakCostAt(player.realmIndex);
         return {
-            wood: big ? GAME_CONFIG.breakWoodBig : GAME_CONFIG.breakWoodSmall,
-            stone: big ? GAME_CONFIG.breakStoneBig : GAME_CONFIG.breakStoneSmall,
-            pill: big ? player.breakPillNeed : null,
+            wood: c.wood,
+            woodItem: c.woodItem || 'wood',
+            stone: c.stone,
+            pill: player.breakPillNeed,
         };
     }
 
     /** 材料缺口 */
     private shortage() {
         const c = this.cost();
-        const wood = Math.max(0, c.wood - player.wood);
+        const wood = Math.max(0, c.wood - player.itemCount(c.woodItem));
         const stone = Math.max(0, c.stone - player.stone);
         const pill = c.pill ? Math.max(0, c.pill.need - c.pill.have) : 0;
         return { wood, stone, pill, any: wood > 0 || stone > 0 || pill > 0 };
@@ -205,7 +210,7 @@ export class BreakPanel extends Component {
         n.setPosition(0, vis.height * 0.12, 0);
 
         const g = n.addComponent(Graphics);
-        g.fillColor = withAlpha(Color.WHITE, 245);
+        g.fillColor = withAlpha(colorOf('cardBg'), 245);
         g.roundRect(-210, -32, 420, 64, 16);
         g.fill();
 
@@ -257,7 +262,7 @@ export class BreakPanel extends Component {
 
             // 顶部一道高光，让色块看起来是发光的而不是纯色块
             if (w > 12) {
-                g.fillColor = withAlpha(Color.WHITE, 90);
+                g.fillColor = withAlpha(colorOf('onAccent'), 90);
                 g.roundRect(6, -BAR_H / 2 + 3, w - 12, BAR_H * 0.34, BAR_H * 0.17);
                 g.fill();
             }
@@ -268,30 +273,24 @@ export class BreakPanel extends Component {
         const s = this.shortage();
 
         this.updateCostPills(cost, s.any);
-
-        const parts: string[] = [];
-        if (s.wood > 0) parts.push(`青木 ${s.wood}`);
-        if (s.stone > 0) parts.push(`灵石 ${s.stone}`);
-        if (s.pill > 0 && cost.pill) parts.push(`${cost.pill.def.name} ${s.pill}`);
-
-        const showMiss = parts.length > 0;
-        this.missLabel.string = showMiss ? `缺少 ${parts.join('　')}` : '';
-        this.missLabel.node.active = showMiss;
-        this.missLink.node.active = showMiss;
+        // 底部「缺少材料」提示行暂时隐藏（节点仍保留），材料不足只靠胶囊转红 + toast 反馈
 
     }
 
     // ---------------------------------------------------------------- 工具
 
     /** 消耗胶囊：按内容算宽度、居中排一行；只有文本或缺口状态变化时才重画 */
-    private updateCostPills(cost: { wood: number; stone: number; pill: { def: BreakPillDef; need: number; have: number } | null }, shortage: boolean) {
+    private updateCostPills(cost: { wood: number; woodItem: string; stone: number; pill: { def: BreakPillDef; need: number; have: number } | null }, shortage: boolean) {
         if (!this.costPillRoot) return;
 
+        const woodDef = itemById(cost.woodItem);
+        const woodName = woodDef ? woodDef.name : '青木';
         const items: { text: string; icon: boolean }[] = [];
-        if (cost.wood > 0) items.push({ text: `${cost.wood} 青木`, icon: true });
+        if (cost.wood > 0) items.push({ text: `${cost.wood} ${woodName}`, icon: true });
         if (cost.stone > 0) items.push({ text: `${cost.stone} 灵石`, icon: true });
         // 破境丹：丹药按「颗」数，写成「筑基丹 ×1」更好读
         if (cost.pill) items.push({ text: `${cost.pill.def.name} ×${cost.pill.need}`, icon: true });
+        if (cost.wood > 0) this.ensureWoodIcon(cost.woodItem, woodName);
         if (cost.pill) this.ensurePillIcon(cost.pill.def);
 
         const sig = `${items.map((it) => it.text).join('|')}#${shortage ? 1 : 0}`;
@@ -338,12 +337,12 @@ export class BreakPanel extends Component {
             g.roundRect(-w / 2, -PILL_H / 2, w, PILL_H, PILL_H / 2);
             g.fill();
             g.lineWidth = 1;
-            g.strokeColor = shortage ? withAlpha(Color.WHITE, 70) : withAlpha(colorOf('pillText'), 30);
+            g.strokeColor = shortage ? withAlpha(colorOf('onAccent'), 70) : withAlpha(colorOf('pillText'), 30);
             g.roundRect(-w / 2, -PILL_H / 2, w, PILL_H, PILL_H / 2);
             g.stroke();
 
             label.string = it.text;
-            label.color = shortage ? Color.WHITE : colorOf('pillText');
+            label.color = shortage ? colorOf('onAccent') : colorOf('pillText');
 
             if (it.icon) {
                 icon.active = true;
@@ -359,6 +358,23 @@ export class BreakPanel extends Component {
             pill.setPosition(x + w / 2, 0, 0);
             x += w + GAP;
         }
+    }
+
+    /** 第一颗胶囊的图标：木材图随境界变（青木 → 铁木 → …），换境界时重载一次 */
+    private ensureWoodIcon(woodItem: string, fallbackName: string) {
+        const iconNode = this.pillIcons[0];
+        if (!iconNode) return;
+        const def = itemById(woodItem);
+        const art = (def && (def.plant || def.icon)) || fallbackName;
+        if (this.woodIconKey === art) return;
+        this.woodIconKey = art;
+        const sp = iconNode.getComponent(Sprite);
+        if (!sp) return;
+        sp.trim = true;
+        sp.spriteFrame = null;
+        loadPlantFrameByName(art, (frame) => {
+            if (frame && sp.isValid) sp.spriteFrame = frame;
+        });
     }
 
     /** 第三颗胶囊的图标：破境丹的图随境界变（筑基丹 → 结金丹 …），换境界时重载一次 */
@@ -393,7 +409,7 @@ export class BreakPanel extends Component {
         if (!this.btnBgG || !this.btnLabel) return;
         const g = this.btnBgG;
         g.clear();
-        g.fillColor = full ? withAlpha(colorOf('barFillGlow'), 255) : withAlpha(Color.WHITE, 170);
+        g.fillColor = full ? withAlpha(colorOf('barFillGlow'), 255) : withAlpha(colorOf('onAccent'), 170);
         g.roundRect(-260, -48, 520, 96, 48);
         g.fill();
         g.lineWidth = 2;

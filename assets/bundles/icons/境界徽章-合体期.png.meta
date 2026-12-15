@@ -2,7 +2,7 @@
   "ver": "1.0.27",
   "importer": "image",
   "imported": true,
-  "uuid": "99196a95-89a2-4dfb-938c-4ec2d305de73",
+  "uuid": "fcf7118b-c3a8-45be-bd81-3b5b008da228",
   "files": [
     ".json",
     ".png"
@@ -10,14 +10,14 @@
   "subMetas": {
     "6c48a": {
       "importer": "texture",
-      "uuid": "99196a95-89a2-4dfb-938c-4ec2d305de73@6c48a",
-      "displayName": "突破-1",
+      "uuid": "fcf7118b-c3a8-45be-bd81-3b5b008da228@6c48a",
+      "displayName": "境界徽章-合体期",
       "id": "6c48a",
       "name": "texture",
       "userData": {
         "wrapModeS": "clamp-to-edge",
         "wrapModeT": "clamp-to-edge",
-        "imageUuidOrDatabaseUri": "99196a95-89a2-4dfb-938c-4ec2d305de73",
+        "imageUuidOrDatabaseUri": "fcf7118b-c3a8-45be-bd81-3b5b008da228",
         "isUuid": true,
         "visible": false,
         "minfilter": "linear",
@@ -34,21 +34,21 @@
     },
     "f9941": {
       "importer": "sprite-frame",
-      "uuid": "99196a95-89a2-4dfb-938c-4ec2d305de73@f9941",
-      "displayName": "突破-1",
+      "uuid": "fcf7118b-c3a8-45be-bd81-3b5b008da228@f9941",
+      "displayName": "境界徽章-合体期",
       "id": "f9941",
       "name": "spriteFrame",
       "userData": {
         "trimThreshold": 1,
         "rotated": false,
-        "offsetX": 0,
+        "offsetX": 0.5,
         "offsetY": 0,
-        "trimX": 36,
-        "trimY": 12,
-        "width": 184,
-        "height": 232,
-        "rawWidth": 256,
-        "rawHeight": 256,
+        "trimX": 62,
+        "trimY": 63,
+        "width": 389,
+        "height": 386,
+        "rawWidth": 512,
+        "rawHeight": 512,
         "borderTop": 0,
         "borderBottom": 0,
         "borderLeft": 0,
@@ -60,17 +60,17 @@
         "meshType": 0,
         "vertices": {
           "rawPosition": [
-            -92,
-            -116,
+            -194.5,
+            -193,
             0,
-            92,
-            -116,
+            194.5,
+            -193,
             0,
-            -92,
-            116,
+            -194.5,
+            193,
             0,
-            92,
-            116,
+            194.5,
+            193,
             0
           ],
           "indexes": [
@@ -82,38 +82,38 @@
             3
           ],
           "uv": [
-            36,
-            244,
-            220,
-            244,
-            36,
-            12,
-            220,
-            12
+            62,
+            449,
+            451,
+            449,
+            62,
+            63,
+            451,
+            63
           ],
           "nuv": [
-            0.140625,
-            0.046875,
-            0.859375,
-            0.046875,
-            0.140625,
-            0.953125,
-            0.859375,
-            0.953125
+            0.12109375,
+            0.123046875,
+            0.880859375,
+            0.123046875,
+            0.12109375,
+            0.876953125,
+            0.880859375,
+            0.876953125
           ],
           "minPos": [
-            -92,
-            -116,
+            -194.5,
+            -193,
             0
           ],
           "maxPos": [
-            92,
-            116,
+            194.5,
+            193,
             0
           ]
         },
         "isUuid": true,
-        "imageUuidOrDatabaseUri": "99196a95-89a2-4dfb-938c-4ec2d305de73@6c48a",
+        "imageUuidOrDatabaseUri": "fcf7118b-c3a8-45be-bd81-3b5b008da228@6c48a",
         "atlasUuid": "",
         "trimType": "auto"
       },
@@ -129,6 +129,6 @@
     "type": "sprite-frame",
     "fixAlphaTransparencyArtifacts": false,
     "hasAlpha": true,
-    "redirect": "99196a95-89a2-4dfb-938c-4ec2d305de73@6c48a"
+    "redirect": "fcf7118b-c3a8-45be-bd81-3b5b008da228@6c48a"
   }
 }
