@@ -15,6 +15,8 @@ export interface ChangelogEntry {
 
 /** 新 → 旧 */
 export const CHANGELOG: ChangelogEntry[] = [
+    { version: 'v0.0.22', text: '调整灵力，暂时隐藏部分精进类丹药' }, 
+    { version: 'v0.0.21', text: '新增回灵丹药资源，重写回灵丹逻辑' }, 
     { version: 'v0.0.20', text: '调整突破后的弹窗信息展示，新增境界徽章' }, 
     { version: 'v0.0.19', text: '调整修为、灵力数值' }, 
     { version: 'v0.0.18', text: '重做种子背包，当播种种子不够时添加一个快捷购买' }, 

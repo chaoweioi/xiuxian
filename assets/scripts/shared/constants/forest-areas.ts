@@ -21,7 +21,7 @@ export interface ForestAreaDef {
     unlockRealmIndex: number;
     /** 每产出 1 份所需秒数 */
     secondsPerItem: number;
-    /** 开始新一轮砍伐消耗的灵力 */
+    /** 每产出一份木材消耗的灵力（按份扣，不是开始时扣） */
     startStamina: number;
     /** 本轮上限基数 */
     capBase: number;

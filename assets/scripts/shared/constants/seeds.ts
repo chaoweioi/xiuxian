@@ -34,8 +34,7 @@ export const SEEDS: SeedDef[] = [
     { id: 'ziwen_lingzhi', name: '紫纹灵芝种子', color: '#8E6BAF', crop: '炼虚期种植物-紫纹灵芝' },
     // ---------------- 合体期 ----------------
     { id: 'jiuyou_mantuo', name: '九幽曼陀罗种子', color: '#6E5E8C', crop: '合体期种植物-九幽曼陀罗' },
-    // TODO 金雷竹的美术图还没补，先借灵谷的图占位；补图后把 crop 改成「合体期种植物-金雷竹」
-    { id: 'jinlei_zhu', name: '金雷竹种子', color: '#D8B44A', crop: '炼气期种植物-灵谷' },
+    { id: 'jinlei_zhu', name: '金雷竹种子', color: '#D8B44A', crop: '合体期种植物-金雷竹' },
     // ---------------- 大乘期 ----------------
     { id: 'jiuyao_xingchenhua', name: '九曜星辰花种子', color: '#C9A9E8', crop: '大乘期种植物-九曜星辰花' },
     // ---------------- 渡劫 / 飞升期 ----------------

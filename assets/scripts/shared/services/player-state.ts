@@ -8,6 +8,8 @@ import { WATER_AREAS, WaterAreaDef } from '../constants/water-areas';
 import { breakPillById, BreakPillDef } from '../constants/breakthrough-pills';
 import { breakCostAt, BREAK_SEED_REWARD } from '../constants/tuning';
 import { itemById } from '../constants/items';
+import { recipeOfItem, pillUsable } from '../constants/recipes';
+import { buffs } from './buffs';
 
 const SAVE_KEY = 'yijianrudao_player_v1';
 /** 存档结构版本：改动默认背包/田地数据时 +1，读档时做一次性迁移 */
@@ -298,6 +300,24 @@ class PlayerState {
         return this.stamina >= cost;
     }
 
+    /** 清心丹等「灵力消耗 -X%」增益后的实际消耗（至少 1 点） */
+    private pillStaminaCost(base: number): number {
+        const cut = Math.max(0, buffs.multOf('staminaCost') - 1);
+        return Math.max(1, Math.min(base, Math.ceil(base * (1 - Math.min(cut, 0.9)))));
+    }
+
+    /**
+     * 砍树/钓鱼按产出扣灵力：每份产出扣一次，不单独存档/广播。
+     * 调用方结算完统一 markDirty + notifyStamina。
+     */
+    private payStaminaForItem(cost: number): boolean {
+        if (this.staminaFree) return true;
+        this.syncStamina();
+        if (this.stamina < cost) return false;
+        this.stamina -= cost;
+        return true;
+    }
+
     /** 灵力变化广播：种植/砍伐/垂钓/炼丹扣完后让灵力条立刻刷新 */
     onStaminaChange(cb: () => void): () => void {
         this.staminaCbs.push(cb);
@@ -363,8 +383,13 @@ class PlayerState {
         return Math.max(0, this.need - this.exp);
     }
 
+    /** 聚气丹等「修为获取 +X%」增益只作用于新产出的挂机修为（不回溯已攒的） */
+    private pendingExpRaw(): number {
+        return this.elapsedSec() * this.cultivateSpeed() * buffs.multOf('expGain') + this.expCarry;
+    }
+
     pendingExp(): number {
-        return Math.min(Math.floor(this.rawExp()), this.expRoom());
+        return Math.min(Math.floor(this.pendingExpRaw()), this.expRoom());
     }
 
     pendingStone(): number {
@@ -373,7 +398,7 @@ class PlayerState {
 
     collect(): { exp: number; stone: number } {
         const room = this.expRoom();
-        const rawE = this.rawExp();
+        const rawE = this.pendingExpRaw();
         const rawS = this.rawStone();
 
         // 修为满了就不再累积，只收灵石
@@ -628,7 +653,7 @@ class PlayerState {
         if (!this.isSeedUnlocked(seedId)) return 'locked';
         const left = this.seeds[seedId] || 0;
         if (left <= 0 && !this.noCost) return 'no-seed';
-        const cost = cropOfSeed(seedId)?.plantStamina ?? 1;
+        const cost = this.pillStaminaCost(cropOfSeed(seedId)?.plantStamina ?? 1);
         if (!this.spendStamina(cost)) return 'no-stamina';
         if (!this.noCost) this.seeds[seedId] = left - 1;
         this.crops[String(i)] = { seed: seedId, plantedAt: Date.now() };
@@ -820,6 +845,31 @@ class PlayerState {
     }
 
     /**
+     * 背包里使用丹药：扣 count 枚，按丹方配置的 use 效果同步到玩家数据并落盘。
+     * 回灵 → 立刻回灵力；+修为 → 立刻加修为（不超过当前突破所需）；定时增益 → 写入 buffs。
+     */
+    usePill(itemId: string, count: number): 'ok' | 'invalid' | 'not-usable' | 'no-item' {
+        const def = recipeOfItem(itemId);
+        if (!def || !Number.isInteger(count) || count < 1) return 'invalid';
+        if (!pillUsable(def)) return 'not-usable';
+        if (this.itemCount(itemId) < count) return 'no-item';
+
+        const e = def.use!;
+        this.removeItem(itemId, count);
+        if (e.kind === 'stamina') {
+            this.syncStamina();
+            this.stamina = Math.min(this.staminaMax, this.stamina + e.amount * count);
+            this.notifyStamina();
+        } else if (e.kind === 'exp') {
+            this.exp += Math.min(this.expRoom(), e.amount * count);
+        } else {
+            buffs.add(e.key, e.value, e.minutes * 60 * 1000 * count, def.name, 'pill');
+        }
+        this.save();
+        return 'ok';
+    }
+
+    /**
      * 把「已经产出但还没入账」的掉落立刻发到玩家身上，并推进本轮计数。
      * 每一份产出都可能按 critRate 暴击，额外掉一个稀有物。
      * 到本轮上限就自动结束（按钮回到「开始砍伐」）。
@@ -834,18 +884,29 @@ class PlayerState {
         const due = Math.min(cap, Math.floor((Date.now() - st.since) / 1000 / a.secondsPerItem));
         if (due <= st.round) return;
 
-        const gained = due - st.round;
-        for (let i = 0; i < gained; i += 1) {
+        // 每产出一份扣一份灵力；不够就停下，这一份不产出
+        let gained = 0;
+        let stopped = false;
+        for (let i = st.round; i < due; i += 1) {
+            if (!this.payStaminaForItem(this.pillStaminaCost(a.startStamina))) {
+                stopped = true;
+                break;
+            }
             this.addItem(a.dropItemId, 1);
             // 稀有掉落用确定性骰子：同一份产出（区域 + 序号）永远同一个结果，
             // 这样「结算 → 回滚 → 重算」是幂等的，不会因为杀进程重摇而白得稀有物
-            if (this.rollCrit(a.id, st.round + i, a.critRate)) this.addItem(a.rareItemId, 1);
+            if (this.rollCrit(a.id, i, a.critRate)) this.addItem(a.rareItemId, 1);
+            gained += 1;
         }
-        // 砍下一份木材 = 一次砍伐，计入仙府的每日「伐木」任务（跨天先重置再累加）
-        this.ensureDailyTasks();
-        this.woodTimes += gained;
-        st.round = due;
-        if (st.round >= cap) st.since = null;
+        if (gained === 0 && !stopped) return;
+        st.round += gained;
+        if (stopped || st.round >= cap) st.since = null;
+        if (gained > 0) {
+            // 砍下一份木材 = 一次砍伐，计入仙府的每日「伐木」任务（跨天先重置再累加）
+            this.ensureDailyTasks();
+            this.woodTimes += gained;
+            this.notifyStamina();
+        }
         // 这些字段都能由 since/round 重新推导，不急着落盘，交给 GlobalRoot 的 flush
         this.markDirty();
     }
@@ -897,15 +958,15 @@ class PlayerState {
         return false;
     }
 
-    /** 开始新一轮：扣灵力、重置本轮计数；已在砍或未解锁返回 false */
+    /** 开始新一轮：重置本轮计数；不预扣灵力，每产出一份时再扣；已在砍或未解锁返回 false */
     startForest(id: string): boolean {
         if (!this.forestUnlocked(id) || this.forestChopping(id)) return false;
         if (this.forestBusyByOther(id)) return false;
-        // 容器缺失（理论上 finalizeSaveState 已补齐）：先判再扣灵力，别白扣
+        // 容器缺失（理论上 finalizeSaveState 已补齐）
         const st = this.forests[id];
         if (!st) return false;
-        // 消耗量按树种配置（青木树 1 → 月华古树 20）
-        if (!this.spendStamina(this.areaOf(id)?.startStamina ?? 1)) return false;
+        // 至少够扣第一份产出才允许开始（不预扣，产出时再扣）
+        if (!this.canSpendStamina(this.pillStaminaCost(this.areaOf(id)?.startStamina ?? 1))) return false;
         st.since = Date.now();
         st.round = 0;
         this.save();
@@ -963,14 +1024,23 @@ class PlayerState {
         const due = Math.min(cap, Math.floor((Date.now() - st.since) / 1000 / a.secondsPerItem));
         if (due <= st.round) return;
 
-        const gained = due - st.round;
-        for (let i = 0; i < gained; i += 1) {
+        // 每钓上一条扣一份灵力；不够就停下，这一条不产出
+        let gained = 0;
+        let stopped = false;
+        for (let i = st.round; i < due; i += 1) {
+            if (!this.payStaminaForItem(a.startStamina)) {
+                stopped = true;
+                break;
+            }
             this.addItem(a.dropItemId, 1);
             // 同上：确定性骰子，保证重算结果一致
-            if (this.rollCrit(a.id, st.round + i, a.critRate)) this.addItem(a.rareItemId, 1);
+            if (this.rollCrit(a.id, i, a.critRate)) this.addItem(a.rareItemId, 1);
+            gained += 1;
         }
-        st.round = due;
-        if (st.round >= cap) st.since = null;
+        if (gained === 0 && !stopped) return;
+        st.round += gained;
+        if (stopped || st.round >= cap) st.since = null;
+        if (gained > 0) this.notifyStamina();
         this.markDirty();
     }
 
@@ -1015,15 +1085,15 @@ class PlayerState {
         return false;
     }
 
-    /** 抛竿：扣灵力、重置本轮计数；已在钓或未解锁返回 false */
+    /** 抛竿：重置本轮计数；不预扣灵力，每钓上一条时再扣；已在钓或未解锁返回 false */
     startWater(id: string): boolean {
         if (!this.waterUnlocked(id) || this.waterFishing(id)) return false;
         if (this.waterBusyByOther(id)) return false;
         // 容器缺失时明确失败（同 startForest）
         const st = this.waters[id];
         if (!st) return false;
-        // 消耗量按水域配置（灵须小鲫 1 → 太阴冰鳐 20）
-        if (!this.spendStamina(this.waterAreaOf(id)?.startStamina ?? 1)) return false;
+        // 至少够扣第一条产出才允许开始（不预扣，产出时再扣）
+        if (!this.canSpendStamina(this.waterAreaOf(id)?.startStamina ?? 1)) return false;
         st.since = Date.now();
         st.round = 0;
         this.save();

@@ -47,8 +47,7 @@ export const MATERIAL_ITEMS: ItemDef[] = [
     { id: 'taixu_xianteng', name: '太虚仙藤', category: '灵药', plant: '炼虚期种植物-太虚仙藤', icon: '' },
     { id: 'ziwen_lingzhi', name: '紫纹灵芝', category: '灵药', plant: '炼虚期种植物-紫纹灵芝', icon: '' },
     { id: 'jiuyou_mantuo', name: '九幽曼陀罗', category: '灵药', plant: '合体期种植物-九幽曼陀罗', icon: '' },
-    // TODO 金雷竹图还没补，先借灵谷的图占位（补图后改成「合体期种植物-金雷竹」）
-    { id: 'jinlei_zhu', name: '金雷竹', category: '灵药', plant: '炼气期种植物-灵谷', icon: '' },
+    { id: 'jinlei_zhu', name: '金雷竹', category: '灵药', plant: '合体期种植物-金雷竹', icon: '' },
     { id: 'jiuyao_xingchenhua', name: '九曜星辰花', category: '灵药', plant: '大乘期种植物-九曜星辰花', icon: '' },
     { id: 'hundun_qinglian', name: '混沌青莲', category: '灵药', plant: '渡劫期种植物-混沌青莲', icon: '' },
     // 青木（顶栏那个货币）的图跟其它木材一起放在 bundles/plants
@@ -94,15 +93,19 @@ export const MATERIAL_ITEMS: ItemDef[] = [
     { id: 'taiyinxisuishui', name: '太阴洗髓水', category: '水产', icon: '', colorKey: 'stone' },
     { id: 'stone', name: '灵石', category: '灵矿', icon: '灵石' },
     { id: 'demonCore', name: '妖丹', category: '灵兽', icon: '', colorKey: 'demonCore' },
-    // 丹房炼出来的丹药（归「丹药」）：破境丹有专属图，其余暂时用占位色
-    { id: 'huiling_dan', name: '回灵丹', category: '丹药', icon: '', colorKey: 'barFillCyan' },
-    { id: 'xuanyuan_dan', name: '玄元丹', category: '丹药', icon: '', colorKey: 'inkCyan' },
-    { id: 'taiqing_yuye_dan', name: '太清玉液丹', category: '丹药', icon: '', colorKey: 'barFillCyan' },
+    // 丹房炼出来的丹药（归「丹药」）：回灵丹有专属图
+    { id: 'huiling_dan_1', name: '一阶回灵丹', category: '丹药', icon: '', bundleIcon: '一阶-炼气期筑基期-回灵丹', colorKey: 'barFillCyan' },
+    { id: 'huiling_dan_2', name: '二阶回灵丹', category: '丹药', icon: '', bundleIcon: '二阶-金丹期元婴期-回灵丹', colorKey: 'barFillCyan' },
+    { id: 'huiling_dan_3', name: '三阶回灵丹', category: '丹药', icon: '', bundleIcon: '三阶-化神期炼虚期-回灵丹', colorKey: 'barFillCyan' },
+    { id: 'huiling_dan_4', name: '四阶回灵丹', category: '丹药', icon: '', bundleIcon: '四阶-合体期大乘期-回灵丹', colorKey: 'barFillCyan' },
+    { id: 'huiling_dan_5', name: '五阶回灵丹', category: '丹药', icon: '', bundleIcon: '五阶-渡劫期仙界期-回灵丹', colorKey: 'barFillCyan' },
+    { id: 'huiling_dan_6', name: '六阶回灵丹', category: '丹药', icon: '', bundleIcon: '六阶-圣境期-回灵丹', colorKey: 'barFillCyan' },
     { id: 'xiuwei_dan', name: '修为丹', category: '丹药', icon: '', colorKey: 'barFillCyan' },
     { id: 'juqi_dan', name: '聚气丹', category: '丹药', icon: '', colorKey: 'breakGold' },
     { id: 'qingxin_dan', name: '清心丹', category: '丹药', icon: '', colorKey: 'stamBarFill' },
     { id: 'cuiti_dan', name: '淬体丹', category: '丹药', icon: '', colorKey: 'wood' },
     { id: 'zaohua_jindan', name: '造化金丹', category: '丹药', icon: '', colorKey: 'breakGold' },
+    // 丹房炼出来的丹药（归「丹药」）：破境丹有专属图
     { id: 'zhuji_dan', name: '筑基丹', category: '丹药', icon: '', bundleIcon: '破境丹-筑基丹', colorKey: 'warn' },
     { id: 'jiejin_dan', name: '结金丹', category: '丹药', icon: '', bundleIcon: '破境丹-结金丹', colorKey: 'warn' },
     { id: 'huaying_dan', name: '化婴丹', category: '丹药', icon: '', bundleIcon: '破境丹-化婴丹', colorKey: 'warn' },
