@@ -149,6 +149,8 @@ export class DanfangList {
             if (bad.length > 0) {
                 console.warn(`[丹方自检] ${def.name} 的 tier=${def.tier}，但有材料超档：${bad.join('、')}`);
             }
+            // 回灵/精进丹的 minRealmTier 只表示最低可炼境界，不必等于材料上限 tier
+            if (def.category !== '破境') continue;
             if (def.minRealmTier !== undefined && def.minRealmTier !== def.tier) {
                 console.warn(`[丹方自检] ${def.name} 的 minRealmTier=${def.minRealmTier} 与 tier=${def.tier} 不一致`);
             }

@@ -228,6 +228,7 @@ export class LingyuPanel extends Component {
                 page: this.node,
                 addLabel: this.addLabelFn,
                 loadPlantFrame: this.grid.loadPlantFrame,
+                toast: (text) => this.toast(text),
             }, this.bagCategoryOfCurrentTab()).refresh;
         });
     }
@@ -403,7 +404,12 @@ export class LingyuPanel extends Component {
             }, i * 0.05);
         });
 
-        this.toast(`${prefix} · ${this.gainText(gains)}`);
+        if (prefix === '收获') {
+            const parts = gains.filter((g) => g.count > 0).map((g) => `${g.name}×${g.count}`);
+            if (parts.length > 0) this.toast(`获得${parts.join('、')}`);
+        } else {
+            this.toast(`${prefix} · ${this.gainText(gains)}`);
+        }
 
         // 收进背包的同时把顶栏数字刷一遍，不等 0.25 秒的定时刷新
         const hud = this.findTopHud();

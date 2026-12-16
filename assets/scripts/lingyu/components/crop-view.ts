@@ -169,7 +169,7 @@ function clearCropFx(host: CropViewHost, i: number) {
     host.cropFx[i] = null;
 }
 
-/** 土块底部的信息块：作物名 + 当前阶段 + 距下一阶段的分钟数 */
+/** 土块底部的信息块：作物名 + 当前阶段 + 距成熟的分钟数 */
 function updateCropInfo(host: CropViewHost, i: number, data: { seed: string; plantedAt: number }) {
     const cell = host.fieldCells[i];
     if (!cell || !cell.isValid) return;
@@ -201,7 +201,7 @@ function updateCropInfo(host: CropViewHost, i: number, data: { seed: string; pla
     let leftSec = 0;
     if (el < cropSproutSec(data.seed)) {
         stageText = '嫩芽期';
-        leftSec = cropSproutSec(data.seed) - el;
+        leftSec = cropRipeSec(data.seed) - el;
     } else if (el < cropRipeSec(data.seed)) {
         stageText = '生长期';
         leftSec = cropRipeSec(data.seed) - el;
@@ -212,7 +212,7 @@ function updateCropInfo(host: CropViewHost, i: number, data: { seed: string; pla
     // 只精确到分钟；不到一分钟就说「不足 1 分钟」，别显示成 0 或虚高的 1
     const leftText = stageText === '已成熟'
         ? '可收取'
-        : (leftSec <= 60 ? '不足 1 分钟' : `剩 ${Math.ceil(leftSec / 60)} 分钟`);
+        : (leftSec <= 60 ? '距离成熟不足 1 分钟' : `距离成熟 ${Math.ceil(leftSec / 60)} 分钟`);
 
     const nameStr = cropName;
     const lineStr = `${stageText} · ${leftText}`;

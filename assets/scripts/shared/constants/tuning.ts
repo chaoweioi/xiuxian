@@ -52,62 +52,62 @@ export const BREAK_COSTS: Record<number, BreakCostTune> = {
     13: { wood: 300, woodItem: 'tiemu', stone: 300, pill: 'jiejin_dan' },   // 筑基巅峰 → 金丹初期（结金丹）
 
     // ---------------- 金丹期（14~17）· 沉水香木 ----------------
-    14: { wood: 50, woodItem: 'chenshuixiangmu', stone: 30 },  // 金丹初期 → 金丹中期
-    15: { wood: 50, woodItem: 'chenshuixiangmu', stone: 30 },  // 金丹中期 → 金丹后期
-    16: { wood: 50, woodItem: 'chenshuixiangmu', stone: 30 },  // 金丹后期 → 金丹巅峰
-    17: { wood: 100, woodItem: 'chenshuixiangmu', stone: 60, pill: 'huaying_dan' },   // 金丹巅峰 → 元婴初期（化婴丹）
+    14: { wood: 300, woodItem: 'chenshuixiangmu', stone: 30 },  // 金丹初期 → 金丹中期
+    15: { wood: 335, woodItem: 'chenshuixiangmu', stone: 30 },  // 金丹中期 → 金丹后期
+    16: { wood: 365, woodItem: 'chenshuixiangmu', stone: 30 },  // 金丹后期 → 金丹巅峰
+    17: { wood: 400, woodItem: 'chenshuixiangmu', stone: 60, pill: 'huaying_dan' },   // 金丹巅峰 → 元婴初期（化婴丹）
 
     // ---------------- 元婴期（18~21）· 紫纹灵竹 ----------------
-    18: { wood: 50, woodItem: 'ziwenlingzhu', stone: 30 },  // 元婴初期 → 元婴中期
-    19: { wood: 50, woodItem: 'ziwenlingzhu', stone: 30 },  // 元婴中期 → 元婴后期
-    20: { wood: 50, woodItem: 'ziwenlingzhu', stone: 30 },  // 元婴后期 → 元婴巅峰
-    21: { wood: 100, woodItem: 'ziwenlingzhu', stone: 60, pill: 'huashen_dan' },   // 元婴巅峰 → 化神初期（化神丹）
+    18: { wood: 400, woodItem: 'ziwenlingzhu', stone: 30 },  // 元婴初期 → 元婴中期
+    19: { wood: 435, woodItem: 'ziwenlingzhu', stone: 30 },  // 元婴中期 → 元婴后期
+    20: { wood: 465, woodItem: 'ziwenlingzhu', stone: 30 },  // 元婴后期 → 元婴巅峰
+    21: { wood: 500, woodItem: 'ziwenlingzhu', stone: 60, pill: 'huashen_dan' },   // 元婴巅峰 → 化神初期（化神丹）
 
     // ---------------- 化神期（22~25）· 雷击木 ----------------
-    22: { wood: 50, woodItem: 'leijimu', stone: 30 },  // 化神初期 → 化神中期
-    23: { wood: 50, woodItem: 'leijimu', stone: 30 },  // 化神中期 → 化神后期
-    24: { wood: 50, woodItem: 'leijimu', stone: 30 },  // 化神后期 → 化神巅峰
-    25: { wood: 100, woodItem: 'leijimu', stone: 60, pill: 'lianxu_dan' },   // 化神巅峰 → 炼虚初期（炼虚丹）
+    22: { wood: 500, woodItem: 'leijimu', stone: 30 },  // 化神初期 → 化神中期
+    23: { wood: 535, woodItem: 'leijimu', stone: 30 },  // 化神中期 → 化神后期
+    24: { wood: 565, woodItem: 'leijimu', stone: 30 },  // 化神后期 → 化神巅峰
+    25: { wood: 600, woodItem: 'leijimu', stone: 60, pill: 'lianxu_dan' },   // 化神巅峰 → 炼虚初期（炼虚丹）
 
     // ---------------- 炼虚期（26~29）· 雷击木（沿用化神已解锁） ----------------
-    26: { wood: 50, woodItem: 'leijimu', stone: 30 },  // 炼虚初期 → 炼虚中期
-    27: { wood: 50, woodItem: 'leijimu', stone: 30 },  // 炼虚中期 → 炼虚后期
-    28: { wood: 50, woodItem: 'leijimu', stone: 30 },  // 炼虚后期 → 炼虚巅峰
-    29: { wood: 100, woodItem: 'leijimu', stone: 60, pill: 'heti_dan' },   // 炼虚巅峰 → 合体初期（合体丹）
+    26: { wood: 600, woodItem: 'leijimu', stone: 30 },  // 炼虚初期 → 炼虚中期
+    27: { wood: 635, woodItem: 'leijimu', stone: 30 },  // 炼虚中期 → 炼虚后期
+    28: { wood: 665, woodItem: 'leijimu', stone: 30 },  // 炼虚后期 → 炼虚巅峰
+    29: { wood: 700, woodItem: 'leijimu', stone: 60, pill: 'heti_dan' },   // 炼虚巅峰 → 合体初期（合体丹）
 
     // ---------------- 合体期（30~33）· 雷击木（沿用化神已解锁） ----------------
-    30: { wood: 50, woodItem: 'leijimu', stone: 30 },  // 合体初期 → 合体中期
-    31: { wood: 50, woodItem: 'leijimu', stone: 30 },  // 合体中期 → 合体后期
-    32: { wood: 50, woodItem: 'leijimu', stone: 30 },  // 合体后期 → 合体巅峰
-    33: { wood: 100, woodItem: 'leijimu', stone: 60, pill: 'dacheng_dan' },   // 合体巅峰 → 大乘初期（大乘丹）
+    30: { wood: 700, woodItem: 'leijimu', stone: 30 },  // 合体初期 → 合体中期
+    31: { wood: 735, woodItem: 'leijimu', stone: 30 },  // 合体中期 → 合体后期
+    32: { wood: 765, woodItem: 'leijimu', stone: 30 },  // 合体后期 → 合体巅峰
+    33: { wood: 800, woodItem: 'leijimu', stone: 60, pill: 'dacheng_dan' },   // 合体巅峰 → 大乘初期（大乘丹）
 
     // ---------------- 大乘期（34~37）· 月华木 ----------------
-    34: { wood: 50, woodItem: 'yuehuamu', stone: 30 },  // 大乘初期 → 大乘中期
-    35: { wood: 50, woodItem: 'yuehuamu', stone: 30 },  // 大乘中期 → 大乘后期
-    36: { wood: 50, woodItem: 'yuehuamu', stone: 30 },  // 大乘后期 → 大乘巅峰
-    37: { wood: 100, woodItem: 'yuehuamu', stone: 60 }, // 大乘巅峰 → 渡劫初期（渡劫丹暂无配方，不卡丹）
+    34: { wood: 800, woodItem: 'yuehuamu', stone: 30 },  // 大乘初期 → 大乘中期
+    35: { wood: 835, woodItem: 'yuehuamu', stone: 30 },  // 大乘中期 → 大乘后期
+    36: { wood: 865, woodItem: 'yuehuamu', stone: 30 },  // 大乘后期 → 大乘巅峰
+    37: { wood: 900, woodItem: 'yuehuamu', stone: 60 }, // 大乘巅峰 → 渡劫初期（渡劫丹暂无配方，不卡丹）
 
     // ---------------- 渡劫期（38~42）· 月华木（沿用大乘已解锁） ----------------
-    38: { wood: 50, woodItem: 'yuehuamu', stone: 30 },  // 渡劫初期 → 渡劫中期
-    39: { wood: 50, woodItem: 'yuehuamu', stone: 30 },  // 渡劫中期 → 渡劫后期
-    40: { wood: 50, woodItem: 'yuehuamu', stone: 30 },  // 渡劫后期 → 渡劫巅峰
-    41: { wood: 50, woodItem: 'yuehuamu', stone: 30 },  // 渡劫巅峰 → 飞升
-    42: { wood: 100, woodItem: 'yuehuamu', stone: 60 }, // 飞升 → 仙界地仙
+    38: { wood: 900, woodItem: 'yuehuamu', stone: 30 },  // 渡劫初期 → 渡劫中期
+    39: { wood: 935, woodItem: 'yuehuamu', stone: 30 },  // 渡劫中期 → 渡劫后期
+    40: { wood: 965, woodItem: 'yuehuamu', stone: 30 },  // 渡劫后期 → 渡劫巅峰
+    41: { wood: 985, woodItem: 'yuehuamu', stone: 30 },  // 渡劫巅峰 → 飞升
+    42: { wood: 1000, woodItem: 'yuehuamu', stone: 60 }, // 飞升 → 仙界地仙
 
     // ---------------- 仙界（43~49）· 月华木（沿用大乘已解锁） ----------------
-    43: { wood: 50, woodItem: 'yuehuamu', stone: 30 },  // 地仙 → 天仙
-    44: { wood: 50, woodItem: 'yuehuamu', stone: 30 },  // 天仙 → 金仙
-    45: { wood: 50, woodItem: 'yuehuamu', stone: 30 },  // 金仙 → 大罗金仙
-    46: { wood: 50, woodItem: 'yuehuamu', stone: 30 },  // 大罗金仙 → 仙王
-    47: { wood: 50, woodItem: 'yuehuamu', stone: 30 },  // 仙王 → 仙尊
-    48: { wood: 50, woodItem: 'yuehuamu', stone: 30 },  // 仙尊 → 仙帝
-    49: { wood: 100, woodItem: 'yuehuamu', stone: 60 }, // 仙帝 → 准圣
+    43: { wood: 1000, woodItem: 'yuehuamu', stone: 30 },  // 地仙 → 天仙
+    44: { wood: 1100, woodItem: 'yuehuamu', stone: 30 },  // 天仙 → 金仙
+    45: { wood: 1200, woodItem: 'yuehuamu', stone: 30 },  // 金仙 → 大罗金仙
+    46: { wood: 1300, woodItem: 'yuehuamu', stone: 30 },  // 大罗金仙 → 仙王
+    47: { wood: 1400, woodItem: 'yuehuamu', stone: 30 },  // 仙王 → 仙尊
+    48: { wood: 1500, woodItem: 'yuehuamu', stone: 30 },  // 仙尊 → 仙帝
+    49: { wood: 1600, woodItem: 'yuehuamu', stone: 60 }, // 仙帝 → 准圣
 
     // ---------------- 圣境（50~53）· 月华木（沿用大乘已解锁） ----------------
-    50: { wood: 50, woodItem: 'yuehuamu', stone: 30 },  // 准圣 → 混元大罗金仙（圣人）
-    51: { wood: 50, woodItem: 'yuehuamu', stone: 30 },  // 混元大罗金仙（圣人） → 天道境
-    52: { wood: 50, woodItem: 'yuehuamu', stone: 30 },  // 天道境 → 大道境
-    53: { wood: 50, woodItem: 'yuehuamu', stone: 30 },  // 大道境 → 永恒境
+    50: { wood: 2000, woodItem: 'yuehuamu', stone: 30 },  // 准圣 → 混元大罗金仙（圣人）
+    51: { wood: 2200, woodItem: 'yuehuamu', stone: 30 },  // 混元大罗金仙（圣人） → 天道境
+    52: { wood: 2400, woodItem: 'yuehuamu', stone: 30 },  // 天道境 → 大道境
+    53: { wood: 4000, woodItem: 'yuehuamu', stone: 30 },  // 大道境 → 永恒境
 };
 
 /**

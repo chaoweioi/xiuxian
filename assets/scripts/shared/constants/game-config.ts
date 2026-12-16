@@ -32,13 +32,13 @@ export const GAME_CONFIG = {
     showBreakResultPanel: true,
 
     /** 游戏版本号（设置弹框显示用；发版时手改，和 changelog.ts 的编号对齐） */
-    version: '0.0.20',
+    version: '0.0.22',
 
     /**
      * 开发模式：不消耗任何物资（突破材料/解锁木材/种子/炼丹材料）
      * 只在 devMode 打开时生效；灵力另有 devNoStamina 单独控制
      */
-    devNoCost: true,
+    devNoCost: false,
 
     /**
      * 开发期：灵力是否也免扣（物资由 devNoCost 管）。

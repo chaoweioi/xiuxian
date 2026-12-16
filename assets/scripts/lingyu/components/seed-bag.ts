@@ -188,8 +188,16 @@ export function showSeedPanel(
         countLabel.outlineColor = withAlpha(colorOf('ink'), 170);
         countLabel.outlineWidth = 2;
 
-        // 名称 + 成熟时间
-        const nameLabel = host.addLabel(content, seed.name, 10, withAlpha(colorOf('ink'), 200), p.x, p.nameY);
+        // 种子角标：图标内右上角（样式与右下角数量一致）
+        const seedTag = host.addLabel(cell, '种子', 11, colorOf('onAccent'),
+            TILE / 2 - 6, TILE / 2 - 6, 1, 1, true);
+        seedTag.enableOutline = true;
+        seedTag.outlineColor = withAlpha(colorOf('ink'), 170);
+        seedTag.outlineWidth = 2;
+
+        // 名称（去掉「种子」后缀）+ 成熟时间
+        const shortName = seed.name.replace(/种子$/, '');
+        const nameLabel = host.addLabel(content, shortName, 10, withAlpha(colorOf('ink'), 200), p.x, p.nameY);
         const crop = cropOfSeed(seed.id);
         const mature = crop ? formatDuration(crop.totalSeconds) : '';
         const timeLabel = host.addLabel(content, mature, 9, withAlpha(colorOf('ink'), 140), p.x, p.timeY);
@@ -480,12 +488,13 @@ export function showSeedPanel(
         const pg = plus.addComponent(Graphics);
         const plusLabel = host.addLabel(plus, '+', 28, colorOf('ink'), 0, 0, 0.5, 0.5, true);
 
-        const box = new Node('countBox');
-        box.layer = Layers.Enum.UI_2D;
-        box.addComponent(UITransform).setContentSize(boxW, boxH);
-        dcard.addChild(box);
-        box.setPosition(0, rowY, 0);
-        const bg2 = box.addComponent(Graphics);
+        // 背景单独一个节点：EditBox 会在自己节点上挂背景 Sprite，和 Graphics 同节点会报可渲染组件冲突
+        const boxBg = new Node('countBg');
+        boxBg.layer = Layers.Enum.UI_2D;
+        boxBg.addComponent(UITransform).setContentSize(boxW, boxH);
+        dcard.addChild(boxBg);
+        boxBg.setPosition(0, rowY, 0);
+        const bg2 = boxBg.addComponent(Graphics);
         bg2.fillColor = withAlpha(colorOf('statBg'), 220);
         bg2.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, 12);
         bg2.fill();
@@ -493,6 +502,12 @@ export function showSeedPanel(
         bg2.strokeColor = withAlpha(colorOf('ink'), 45);
         bg2.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, 12);
         bg2.stroke();
+
+        const box = new Node('countBox');
+        box.layer = Layers.Enum.UI_2D;
+        box.addComponent(UITransform).setContentSize(boxW, boxH);
+        dcard.addChild(box);
+        box.setPosition(0, rowY, 0);
 
         const textLabel = host.addLabel(box, '1', 18, colorOf('ink'), 0, 0, 0.5, 0.5, true);
         textLabel.node.name = 'TEXT_LABEL';

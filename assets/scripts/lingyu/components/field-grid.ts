@@ -338,7 +338,6 @@ export class FieldGrid {
             return;
         }
         this.refreshField(i);
-        this.host.toast('已种下');
     }
 
     /** 收成熟作物 → 按作物配置产出进包，并让这一株飞向左下角背包 */

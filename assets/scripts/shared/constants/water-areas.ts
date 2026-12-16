@@ -18,7 +18,7 @@ export interface WaterAreaDef {
     unlockRealmIndex: number;
     /** 每上一条所需秒数 */
     secondsPerItem: number;
-    /** 每次抛竿消耗的灵力 */
+    /** 每钓上一条鱼消耗的灵力（按条扣，不是抛竿时扣） */
     startStamina: number;
     /** 本轮上限基数 */
     capBase: number;
@@ -40,7 +40,7 @@ export const WATER_AREAS: WaterAreaDef[] = [
     {
         id: 'qiantan', name: '碧水潭·浅滩', realmName: '炼气期', fishName: '灵须小鲫', fishArt: '炼气期区域-碧水潭-浅滩-灵须小鲫',
         unlockRealmIndex: 0,
-        secondsPerItem: 20, startStamina: 1, capBase: 30, capPerRealm: 10,
+        secondsPerItem: 20, startStamina: 2, capBase: 30, capPerRealm: 10,
         dropName: '灵须小鲫', dropItemId: 'lingxu_xiaoji',
         rareName: '水灵珠', rareItemId: 'shuilingzhu', critRate: 0.007,
     },
