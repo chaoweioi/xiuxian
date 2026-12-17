@@ -32,7 +32,7 @@ export const GAME_CONFIG = {
     showBreakResultPanel: true,
 
     /** 游戏版本号（设置弹框显示用；发版时手改，和 changelog.ts 的编号对齐） */
-    version: '0.0.22',
+    version: '0.0.28',
 
     /**
      * 开发模式：不消耗任何物资（突破材料/解锁木材/种子/炼丹材料）
@@ -64,9 +64,8 @@ export const GAME_CONFIG = {
 
     /** 挂机收益封顶时长（小时） */
     idleCapHours: 8,
-    // 挂机修为速度改为按境界走：realms.ts 的 cultivateSpeed（多少秒涨 1 点修为）
-    /** 挂机每小时产出灵石 */
-    idleStonePerHour: 10,
+    // 挂机修为速度按境界走：realms.ts 的 cultivateSpeed（每秒涨多少点修为）
+    // 挂机灵石基础产出也按境界走：realms.ts 的 stonePerHour（每小时）
 
     /** 突破赏赐：青木基础值 + 每境界增量 */
     breakRewardWoodBase: 30,

@@ -9,11 +9,12 @@ import { breakPillById, BreakPillDef } from '../constants/breakthrough-pills';
 import { breakCostAt, BREAK_SEED_REWARD } from '../constants/tuning';
 import { itemById } from '../constants/items';
 import { recipeOfItem, pillUsable } from '../constants/recipes';
+import { MINES, MineId, mineById, mineCapOfTier, mineUpgradeCost } from '../constants/mines';
 import { buffs } from './buffs';
 
 const SAVE_KEY = 'yijianrudao_player_v1';
 /** 存档结构版本：改动默认背包/田地数据时 +1，读档时做一次性迁移 */
-const SAVE_VERSION = 16;
+const SAVE_VERSION = 17;
 
 /** 一次收获产出的一种物品 */
 export interface HarvestGain {
@@ -67,6 +68,8 @@ interface SaveData {
     forests?: Record<string, { since: number | null; round: number }>;
     /** 碧水潭：水域 id → { since, round } */
     waters?: Record<string, { since: number | null; round: number }>;
+    /** 灵脉矿洞：灵脉 id → 等级 */
+    mines?: Record<string, number>;
     /** 丹房：正在炼制的丹方名（同时只能炼一种） */
     craftingId?: string | null;
     /** 丹房：这一炉的开炉时间戳（算进度用） */
@@ -171,6 +174,9 @@ class PlayerState {
     /** 碧水潭垂钓状态：水域 id → { since（本轮起点，null = 收竿）, round（本轮已钓到的数量） } */
     waters: Record<string, { since: number | null; round: number }> = {};
 
+    /** 灵脉矿洞：灵脉 id → 当前等级（新档默认 1 级） */
+    mines: Record<string, number> = {};
+
     /** 丹房：正在炼制的丹方名（null = 没在炼；同时只允许一种） */
     craftingId: string | null = null;
 
@@ -225,9 +231,9 @@ class PlayerState {
 
     // ---------------------------------------------------------------- 灵力
 
-    /** 每秒恢复的灵力（按当前境界，见 realms.ts 的 recovery） */
+    /** 每秒恢复的灵力（按当前境界，见 realms.ts 的 recovery；含回灵脉加成） */
     regenPerSecond(): number {
-        return realmAt(this.realmIndex).recovery;
+        return realmAt(this.realmIndex).recovery * this.mineRegenMultiplier();
     }
 
     /** 每分钟恢复量（兼容旧调用，= 每秒 × 60） */
@@ -256,6 +262,75 @@ class PlayerState {
         }
         this.stamina = Math.min(max, this.stamina + dt * this.regenPerSecond());
         this.staminaAt = now;
+    }
+
+    // ---------------------------------------------------------------- 灵脉矿洞
+
+    /** 某条灵脉当前等级（未初始化时按 1 级） */
+    mineLevel(id: MineId): number {
+        const lv = this.mines[id];
+        return typeof lv === 'number' ? lv : 1;
+    }
+
+    /** 当前大境界允许的灵脉等级上限 */
+    mineRealmCap(): number {
+        return mineCapOfTier(realmTierIndex(this.realmIndex));
+    }
+
+    /** 某条灵脉从当前等级升下一级要多少灵石（满级返回 0） */
+    mineUpgradeCost(id: MineId): number {
+        return mineUpgradeCost(this.mineLevel(id));
+    }
+
+    /** 某条灵脉当前带来的加成比例（0.05 = +5%） */
+    mineBonusOf(id: MineId): number {
+        const def = mineById(id);
+        if (!def) return 0;
+        return this.mineLevel(id) * def.perLevel;
+    }
+
+    /** 聚灵脉：修为获取倍率 */
+    mineExpMultiplier(): number {
+        return 1 + this.mineBonusOf('juling');
+    }
+
+    /** 回灵脉：灵力恢复倍率 */
+    mineRegenMultiplier(): number {
+        return 1 + this.mineBonusOf('huiling');
+    }
+
+    /** 两条灵脉当前每分钟灵石产出的合计（/小时） */
+    mineStonePerHour(): number {
+        let total = 0;
+        for (const def of MINES) total += def.stonePerHourPerLevel * this.mineLevel(def.id);
+        return total;
+    }
+
+    /** 挂机灵石每小时总产出（当前境界基础 + 矿洞） */
+    idleStonePerHour(): number {
+        return realmAt(this.realmIndex).stonePerHour + this.mineStonePerHour();
+    }
+
+    /** 点升级：校验满级 / 境界上限 / 灵石，足够就扣灵石并升 1 级 */
+    upgradeMine(id: MineId): 'ok' | 'invalid' | 'max' | 'locked' | 'stone' {
+        const def = mineById(id);
+        if (!def) return 'invalid';
+        const lv = this.mineLevel(id);
+        if (lv >= def.maxLevel) return 'max';
+        if (lv >= this.mineRealmCap()) return 'locked';
+        const cost = mineUpgradeCost(lv);
+        if (this.stone < cost) return 'stone';
+        this.stone -= cost;
+        this.mines[id] = lv + 1;
+        this.save();
+        return 'ok';
+    }
+
+    private ensureMines() {
+        for (const def of MINES) {
+            const lv = this.mineLevel(def.id);
+            this.mines[def.id] = Math.max(1, Math.min(def.maxLevel, Math.floor(lv)));
+        }
     }
 
     /** 当前灵力（取整，给 UI） */
@@ -351,9 +426,9 @@ class PlayerState {
         return this.elapsedSec() >= this.capSec - 1;
     }
 
-    /** 当前境界的修炼速度：每秒涨多少点修为（realms.ts 的 cultivateSpeed） */
+    /** 当前境界的修炼速度：每秒涨多少点修为（realms.ts 的 cultivateSpeed；含聚灵脉加成） */
     cultivateSpeed(): number {
-        return realmAt(this.realmIndex).cultivateSpeed || 0;
+        return (realmAt(this.realmIndex).cultivateSpeed || 0) * this.mineExpMultiplier();
     }
 
     /** 当前境界的挂机修为产出 / 时（每秒速度 × 3600，给 UI 展示） */
@@ -375,7 +450,7 @@ class PlayerState {
     }
 
     rawStone(): number {
-        return this.elapsedSec() / 3600 * GAME_CONFIG.idleStonePerHour + this.stoneCarry;
+        return this.elapsedSec() / 3600 * this.idleStonePerHour() + this.stoneCarry;
     }
 
     /** 修为还能装多少（满了就是 0，不再累计） */
@@ -1334,6 +1409,7 @@ class PlayerState {
             offlineAutoHarvest: this.offlineAutoHarvest,
             forests: { ...this.forests },
             waters: { ...this.waters },
+            mines: { ...this.mines },
             craftingId: this.craftingId,
             craftingStartAt: this.craftingStartAt,
             craftingCost: this.craftingCost.map((c) => ({ id: c.id, count: c.count })),
@@ -1440,6 +1516,14 @@ class PlayerState {
                     };
                 }
                 this.waters = nextW;
+            }
+            // v17：灵脉矿洞上线，老存档没有等级，由 ensureMines 补默认 1 级
+            this.mines = {};
+            if (d.mines && typeof d.mines === 'object') {
+                for (const def of MINES) {
+                    const v = d.mines[def.id];
+                    if (typeof v === 'number') this.mines[def.id] = Math.floor(v);
+                }
             }
             this.craftingId = typeof d.craftingId === 'string' && d.craftingId ? d.craftingId : null;
             this.craftingStartAt = this.craftingId && typeof d.craftingStartAt === 'number' ? d.craftingStartAt : null;
@@ -1640,6 +1724,7 @@ class PlayerState {
         this.ensureTrailingLockedField();
         this.ensureForests();
         this.ensureWaters();
+        this.ensureMines();
 
         // 调试：固定成随时可突破的状态
         this.applyBreakTestState();

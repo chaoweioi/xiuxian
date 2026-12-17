@@ -19,6 +19,7 @@ import { TopHud } from '../../shared/components/top-hud';
 import { StaminaBar } from './stamina-bar';
 import { showBagPanel } from './bag-panel';
 import { DanfangList } from './danfang-list';
+import { MineList } from './mine-list';
 import { attachOverlay } from './overlay';
 import { BagCategory, itemById } from '../../shared/constants/items';
 import { player, HarvestGain } from '../../shared/services/player-state';
@@ -83,6 +84,7 @@ export class LingyuPanel extends Component {
     private grid!: FieldGrid;
     private forest!: ForestList;
     private water!: WaterList;
+    private mine!: MineList;
 
     /** 一键收获按钮的绘制对象：随「有没有成熟作物」切换金 / 灰 */
     private harvestAllG: Graphics | null = null;
@@ -147,6 +149,8 @@ export class LingyuPanel extends Component {
             if (this.bagRefresh) this.bagRefresh();
             // 丹房开着时材料数量会随挂机/收获变，红字要跟着走
             if (this.tabIndex === 3 && this.danfangList) this.danfangList.refresh();
+            // 灵脉矿洞：境界突破 / 灵石变化后刷新卡片
+            if (this.tabIndex === 4) this.mine.refresh();
             this.refreshHarvestAllState();
             this.refreshAutoHarvestVisibility();
         }
@@ -181,6 +185,11 @@ export class LingyuPanel extends Component {
             toast: (text) => this.toast(text),
         });
         this.water = new WaterList({
+            viewW: this.viewW,
+            addLabel: this.addLabelFn,
+            toast: (text) => this.toast(text),
+        });
+        this.mine = new MineList({
             viewW: this.viewW,
             addLabel: this.addLabelFn,
             toast: (text) => this.toast(text),
@@ -641,7 +650,8 @@ export class LingyuPanel extends Component {
         else if (index === 1) h = this.forest.build(panel);
         else if (index === 2) h = this.water.build(panel);
         // index === 3（丹房）不走这里：整层由 buildDanfangLayer() 直接挂在页面上，面板留空
-        else if (index > 3) h = buildPlaceholder({ viewW: this.viewW, addLabel: this.addLabelFn }, panel, index);
+        else if (index === 4) h = this.mine.build(panel);
+        else if (index > 4) h = buildPlaceholder({ viewW: this.viewW, addLabel: this.addLabelFn }, panel, index);
 
         pt.setContentSize(this.viewW, h);
         this.panelHeights[index] = h;
@@ -794,6 +804,8 @@ export class LingyuPanel extends Component {
         }
         // 进丹房立刻按当前库存刷一次材料红字 / 境界门禁，不等 0.25 秒节流
         if (index === 3 && this.danfangList) this.danfangList.refresh();
+        // 进灵脉矿洞立刻刷新一次等级 / 境界上限 / 费用状态
+        if (index === 4) this.mine.refresh(true);
         // 一键收获只属于百草园，快捷抛竿只属于碧水潭
         if (this.harvestAllBtn && this.harvestAllBtn.isValid) {
             this.harvestAllBtn.active = index === 0;
