@@ -15,6 +15,12 @@ export interface ChangelogEntry {
 
 /** 新 → 旧 */
 export const CHANGELOG: ChangelogEntry[] = [
+    { version: 'v0.0.28', text: '挂机灵石基础产出改由境界表配置' },
+    { version: 'v0.0.27', text: '矿洞去锁图标、按钮左移；修为按小时显示' },
+    { version: 'v0.0.26', text: '矿洞图标比例、字号与去色带阴影' },
+    { version: 'v0.0.25', text: '矿洞上限提示、按钮配色与圆角统一' },
+    { version: 'v0.0.24', text: '突破材料不足时逐项标红' },
+    { version: 'v0.0.23', text: '新增灵脉矿洞玩法，两条灵脉可升级' },
     { version: 'v0.0.22', text: '调整灵力，暂时隐藏部分精进类丹药' }, 
     { version: 'v0.0.21', text: '新增回灵丹药资源，重写回灵丹逻辑' }, 
     { version: 'v0.0.20', text: '调整突破后的弹窗信息展示，新增境界徽章' }, 

@@ -272,7 +272,7 @@ export class BreakPanel extends Component {
         const cost = this.cost();
         const s = this.shortage();
 
-        this.updateCostPills(cost, s.any);
+        this.updateCostPills(cost, s);
         // 底部「缺少材料」提示行暂时隐藏（节点仍保留），材料不足只靠胶囊转红 + toast 反馈
 
     }
@@ -280,20 +280,20 @@ export class BreakPanel extends Component {
     // ---------------------------------------------------------------- 工具
 
     /** 消耗胶囊：按内容算宽度、居中排一行；只有文本或缺口状态变化时才重画 */
-    private updateCostPills(cost: { wood: number; woodItem: string; stone: number; pill: { def: BreakPillDef; need: number; have: number } | null }, shortage: boolean) {
+    private updateCostPills(cost: { wood: number; woodItem: string; stone: number; pill: { def: BreakPillDef; need: number; have: number } | null }, s: { wood: number; stone: number; pill: number }) {
         if (!this.costPillRoot) return;
 
         const woodDef = itemById(cost.woodItem);
         const woodName = woodDef ? woodDef.name : '青木';
-        const items: { text: string; icon: boolean }[] = [];
-        if (cost.wood > 0) items.push({ text: `${cost.wood} ${woodName}`, icon: true });
-        if (cost.stone > 0) items.push({ text: `${cost.stone} 灵石`, icon: true });
+        const items: { text: string; icon: boolean; short: boolean }[] = [];
+        if (cost.wood > 0) items.push({ text: `${cost.wood} ${woodName}`, icon: true, short: s.wood > 0 });
+        if (cost.stone > 0) items.push({ text: `${cost.stone} 灵石`, icon: true, short: s.stone > 0 });
         // 破境丹：丹药按「颗」数，写成「筑基丹 ×1」更好读
-        if (cost.pill) items.push({ text: `${cost.pill.def.name} ×${cost.pill.need}`, icon: true });
+        if (cost.pill) items.push({ text: `${cost.pill.def.name} ×${cost.pill.need}`, icon: true, short: s.pill > 0 });
         if (cost.wood > 0) this.ensureWoodIcon(cost.woodItem, woodName);
         if (cost.pill) this.ensurePillIcon(cost.pill.def);
 
-        const sig = `${items.map((it) => it.text).join('|')}#${shortage ? 1 : 0}`;
+        const sig = `${items.map((it) => `${it.text}:${it.short ? 1 : 0}`).join('|')}`;
         if (sig === this.pillSig) return;
         this.pillSig = sig;
 
@@ -333,16 +333,16 @@ export class BreakPanel extends Component {
 
             g.clear();
             // 正常：极浅米黄底 + 深灰字；材料不足：整颗转红
-            g.fillColor = shortage ? withAlpha(colorOf('warn'), 235) : colorOf('pillBg', 242);
+            g.fillColor = it.short ? withAlpha(colorOf('warn'), 235) : colorOf('pillBg', 242);
             g.roundRect(-w / 2, -PILL_H / 2, w, PILL_H, PILL_H / 2);
             g.fill();
             g.lineWidth = 1;
-            g.strokeColor = shortage ? withAlpha(colorOf('onAccent'), 70) : withAlpha(colorOf('pillText'), 30);
+            g.strokeColor = it.short ? withAlpha(colorOf('onAccent'), 70) : withAlpha(colorOf('pillText'), 30);
             g.roundRect(-w / 2, -PILL_H / 2, w, PILL_H, PILL_H / 2);
             g.stroke();
 
             label.string = it.text;
-            label.color = shortage ? colorOf('onAccent') : colorOf('pillText');
+            label.color = it.short ? colorOf('onAccent') : colorOf('pillText');
 
             if (it.icon) {
                 icon.active = true;

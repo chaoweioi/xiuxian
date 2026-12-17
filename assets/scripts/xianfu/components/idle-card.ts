@@ -158,7 +158,7 @@ export class IdleCard {
         tg2.stroke();
 
         const tipLines = [
-            `挂机产出　修为 +${player.cultivateSpeed()} / 秒　灵石 +${GAME_CONFIG.idleStonePerHour} / 时`,
+            `挂机产出　修为 +${(player.cultivateSpeed() * 3600).toFixed(4)} / 时　灵石 +${player.idleStonePerHour()} / 时`,
             `最多累积 ${GAME_CONFIG.idleCapHours} 小时，满了停止增长`,
             '回来点「收取」入账，别浪费',
         ];
