@@ -1,15 +1,15 @@
 /**
  * 背包物品目录（材料类）与分类口径
  *
- * 六个分类对应灵域的六块产地：百草园→灵药、青木林→青木、碧水潭→水产、
- * 丹房→丹药、灵脉矿洞→灵矿、万兽栏→灵兽。
+ * 六个分类对应灵域的六块产地：百草园→灵药、青木林→灵木、碧水潭→水产、
+ * 丹房→丹药、灵脉矿洞→灵矿、万兽栏→灵兽材料。
  * 种子在 seeds.ts 里，按产地归到「灵药」。
  * icon 取 resources/icon/<icon>；留空表示还没有美术，背包里用 colorKey 的纯色圆占位。
  */
 import { COLOR_HEX } from './game-colors';
 
 /** 背包分类（顺序即标签顺序） */
-export const BAG_CATEGORIES = ['灵药', '灵木', '水产', '丹药', '灵矿', '灵兽'] as const;
+export const BAG_CATEGORIES = ['灵药', '灵木', '水产', '丹药', '灵矿', '灵兽材料'] as const;
 
 export type BagCategory = typeof BAG_CATEGORIES[number];
 
@@ -92,7 +92,8 @@ export const MATERIAL_ITEMS: ItemDef[] = [
     { id: 'liulishuijing', name: '琉璃水晶', category: '水产', icon: '', colorKey: 'breakGold' },
     { id: 'taiyinxisuishui', name: '太阴洗髓水', category: '水产', icon: '', colorKey: 'stone' },
     { id: 'stone', name: '灵石', category: '灵矿', icon: '灵石' },
-    { id: 'demonCore', name: '妖丹', category: '灵兽', icon: '', colorKey: 'demonCore' },
+    { id: 'demonCore', name: '妖丹', category: '灵兽材料', icon: '', colorKey: 'demonCore' },
+    { id: 'lingshou_mao', name: '灵兽毛', category: '灵兽材料', plant: '灵兽毛', icon: '', colorKey: 'breakGold' },
     // 丹房炼出来的丹药（归「丹药」）：回灵丹有专属图
     { id: 'huiling_dan_1', name: '一阶回灵丹', category: '丹药', icon: '', bundleIcon: '一阶-炼气期筑基期-回灵丹', colorKey: 'barFillCyan' },
     { id: 'huiling_dan_2', name: '二阶回灵丹', category: '丹药', icon: '', bundleIcon: '二阶-金丹期元婴期-回灵丹', colorKey: 'barFillCyan' },

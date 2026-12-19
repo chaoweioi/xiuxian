@@ -131,15 +131,22 @@ export function showBagPanel(host: BagHost, initialCategory?: BagCategory): { re
 
     const tabLabels: Label[] = [];
     const tabInds: Node[] = [];
-    const slotW = gridW / BAG_CATEGORIES.length;
-    const indW = slotW - 26;
+    // 4 字分类「灵兽材料」单独给宽槽，其余五个短标签平分剩余宽度（间距收紧）
+    const LONG_W = 100;
+    const shortCount = Math.max(1, BAG_CATEGORIES.filter((c) => c.length <= 3).length);
+    const shortW = (gridW - LONG_W) / shortCount;
+    let cursorX = -gridW / 2;
 
     for (let i = 0; i < BAG_CATEGORIES.length; i++) {
+        const long = BAG_CATEGORIES[i].length > 3;
+        const slotW = long ? LONG_W : shortW;
+        const indW = slotW - 26;
         const slot = new Node('bagTab_' + i);
         slot.layer = Layers.Enum.UI_2D;
         slot.addComponent(UITransform).setContentSize(slotW, TAB_H);
         tabBar.addChild(slot);
-        slot.setPosition(-gridW / 2 + slotW * (i + 0.5), 0, 0);
+        slot.setPosition(cursorX + slotW / 2, 0, 0);
+        cursorX += slotW;
 
         tabLabels.push(host.addLabel(slot, BAG_CATEGORIES[i], 15, colorOf('navLabel'), 0, 2, 0.5, 0.5, true));
 

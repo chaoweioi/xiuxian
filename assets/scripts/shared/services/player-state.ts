@@ -8,13 +8,14 @@ import { WATER_AREAS, WaterAreaDef } from '../constants/water-areas';
 import { breakPillById, BreakPillDef } from '../constants/breakthrough-pills';
 import { breakCostAt, BREAK_SEED_REWARD } from '../constants/tuning';
 import { itemById } from '../constants/items';
-import { recipeOfItem, pillUsable } from '../constants/recipes';
-import { MINES, MineId, mineById, mineCapOfTier, mineUpgradeCost } from '../constants/mines';
+import { RECIPES, recipeOfItem, pillUsable } from '../constants/recipes';
+import { MINES, MineId, mineById, mineCapOfTier } from '../constants/mines';
+import { BEASTS, BEAST_SLOTS, BEAST_MAX_LEVEL, beastById, feedEffectOfItem } from '../constants/beasts';
 import { buffs } from './buffs';
 
 const SAVE_KEY = 'yijianrudao_player_v1';
 /** 存档结构版本：改动默认背包/田地数据时 +1，读档时做一次性迁移 */
-const SAVE_VERSION = 17;
+const SAVE_VERSION = 23;
 
 /** 一次收获产出的一种物品 */
 export interface HarvestGain {
@@ -29,6 +30,62 @@ export interface HarvestGain {
 export interface HarvestResult {
     seedId: string;
     gains: HarvestGain[];
+}
+
+/** 离线报告里的一条砍伐记录 */
+export interface OfflineWoodEntry {
+    treeName: string;
+    treeArt: string;
+    /** 本次离线累计砍伐棵数 */
+    chops: number;
+    dropId: string;
+    dropName: string;
+    dropCount: number;
+    rares: HarvestGain[];
+    /** 结算后该树本轮累计进度 / 本轮上限 */
+    round: number;
+    cap: number;
+}
+
+/** 离线报告里的一条垂钓记录 */
+export interface OfflineFishEntry {
+    fishName: string;
+    fishArt: string;
+    /** 本次离线累计抛竿次数（无论是否上鱼） */
+    casts: number;
+    fishId: string;
+    fishCount: number;
+    rares: HarvestGain[];
+    /** 结算后该水域本轮累计进度 / 本轮上限 */
+    round: number;
+    cap: number;
+}
+
+/** 冷启动时结算出来的上次离线收益，进游戏后弹框展示一次 */
+/** 万兽栏里一只已拥有灵兽的成长状态 */
+export interface BeastOwnedState {
+    level: number;
+    intimacy: number;
+    satiety: number;
+    deployed: boolean;
+}
+
+/** 灵兽特产产出的计时起点 */
+export interface BeastProduceState {
+    since: number;
+}
+
+export interface OfflineReport {
+    /** 离线时长（毫秒） */
+    offlineMs: number;
+    /** 百草园离线自动收获 */
+    plant: HarvestGain[];
+    /** 青木林离线砍伐 */
+    wood: OfflineWoodEntry[];
+    /** 碧水潭离线垂钓 */
+    fish: OfflineFishEntry[];
+    /** 丹房离线炼成的丹药 */
+    craft: HarvestGain[];
 }
 
 interface SaveData {
@@ -66,10 +123,16 @@ interface SaveData {
     offlineAutoHarvest?: boolean;
     /** 青木林：区域 id → { since, round } */
     forests?: Record<string, { since: number | null; round: number }>;
-    /** 碧水潭：水域 id → { since, round } */
-    waters?: Record<string, { since: number | null; round: number }>;
+    /** 碧水潭：水域 id → { since, round（已钓获）, casts（已抛竿次数） } */
+    waters?: Record<string, { since: number | null; round: number; casts?: number }>;
     /** 灵脉矿洞：灵脉 id → 等级 */
     mines?: Record<string, number>;
+    /** 万兽栏：栏位下标 → 灵兽 id（'' 为空闲） */
+    beastSlots?: string[];
+    /** 万兽栏：灵兽 id → 成长状态 */
+    beasts?: Record<string, BeastOwnedState>;
+    /** 万兽栏：灵兽 id → 特产产出计时起点 */
+    beastProduce?: Record<string, BeastProduceState>;
     /** 丹房：正在炼制的丹方名（同时只能炼一种） */
     craftingId?: string | null;
     /** 丹房：这一炉的开炉时间戳（算进度用） */
@@ -168,14 +231,31 @@ class PlayerState {
     /** 本次冷启动结算掉的离线收获，等灵域页展示后清空 */
     private pendingOfflineHarvest: { count: number; gains: HarvestGain[] } | null = null;
 
+    /** 冷启动结算期间的采集器：只在这个阶段记录，在线 settle 不记录 */
+    private offlineCapture: {
+        plant: HarvestGain[];
+        craft: HarvestGain[];
+        wood: Record<string, OfflineWoodEntry>;
+        fish: Record<string, OfflineFishEntry>;
+    } | null = null;
+    /** 冷启动结算完的离线报告，弹框取一次后清空 */
+    private pendingOfflineReport: OfflineReport | null = null;
+
     /** 青木林伐木状态：区域 id → { since（本轮起点，null = 停工）, round（本轮已砍到的数量） } */
     forests: Record<string, { since: number | null; round: number }> = {};
 
-    /** 碧水潭垂钓状态：水域 id → { since（本轮起点，null = 收竿）, round（本轮已钓到的数量） } */
-    waters: Record<string, { since: number | null; round: number }> = {};
+    /** 碧水潭垂钓状态：水域 id → { since（本轮起点，null = 收竿）, round（已钓获）, casts（已抛竿次数） } */
+    waters: Record<string, { since: number | null; round: number; casts: number }> = {};
 
-    /** 灵脉矿洞：灵脉 id → 当前等级（新档默认 1 级） */
+    /** 灵脉矿洞：灵脉 id → 当前等级（新档默认 0 = 未解锁） */
     mines: Record<string, number> = {};
+
+    /** 万兽栏：栏位下标 → 灵兽 id（'' 为空闲） */
+    beastSlots: string[] = [];
+    /** 万兽栏：灵兽 id → 成长状态 */
+    beasts: Record<string, BeastOwnedState> = {};
+    /** 万兽栏：灵兽 id → 特产产出计时起点 */
+    beastProduce: Record<string, BeastProduceState> = {};
 
     /** 丹房：正在炼制的丹方名（null = 没在炼；同时只允许一种） */
     craftingId: string | null = null;
@@ -206,13 +286,96 @@ class PlayerState {
     constructor() {
         this.stamina = this.staminaMax;
         this.load();
+        // 离线时长要在任何收尾存档之前取（ensureDailyTasks 等会刷新 savedAt）
+        const bootAt = Date.now();
+        const offlineMs = this.hadLocalSave && this.savedAt > 0
+            ? Math.max(0, bootAt - this.savedAt)
+            : 0;
+
         this.syncStamina();
         this.ensureDailyTasks();
+        // 冷启动结算期间把所有进账按类别收集进离线报告
+        this.offlineCapture = { plant: [], craft: [], wood: {}, fish: {} };
         this.settleOfflineHarvest();
         // 青木林：把离线期间产出的青木补进账
         this.settleForests();
         // 碧水潭：离线期间的钓获同样补进账
         this.settleWaters();
+        // 丹房：离线期间炼完的那一炉直接结算入包
+        this.settleOfflineCraft();
+        this.finishOfflineReport(offlineMs);
+        // 万兽栏：已放入的产出型灵兽把离线期间的特产补进背包
+        this.settleBeasts();
+    }
+
+    /** 离线期间炼制完成：进度已满就出丹入包并记进离线报告 */
+    private settleOfflineCraft() {
+        const id = this.craftingId;
+        if (!id || !this.craftingStartAt) return;
+        const def = RECIPES.find((r) => r.name === id);
+        if (!def) return;
+        const elapsed = (Date.now() - this.craftingStartAt) / 1000;
+        if (elapsed < def.craftSeconds) return;
+        this.finishCraft();
+        this.addItem(def.output.id, def.output.count);
+        const out = itemById(def.output.id);
+        if (this.offlineCapture) this.addOfflineGain(this.offlineCapture.craft, def.output.id, out ? out.name : def.name, def.output.count);
+        this.save();
+    }
+
+    /** 把一条产出合并进一个 HarvestGain 列表（同 id 累加数量） */
+    private addOfflineGain(list: HarvestGain[], id: string, name: string, count: number) {
+        if (count <= 0) return;
+        const hit = list.find((g) => g.id === id);
+        if (hit) hit.count += count;
+        else list.push({ id, name, count });
+    }
+
+    private offlineWoodOf(a: ForestAreaDef): OfflineWoodEntry | null {
+        if (!this.offlineCapture) return null;
+        let e = this.offlineCapture.wood[a.id];
+        if (!e) {
+            e = {
+                treeName: a.treeName, treeArt: a.treeArt, chops: 0,
+                dropId: a.dropItemId, dropName: a.dropName, dropCount: 0,
+                rares: [], round: 0, cap: 0,
+            };
+            this.offlineCapture.wood[a.id] = e;
+        }
+        return e;
+    }
+
+    private offlineFishOf(a: WaterAreaDef): OfflineFishEntry | null {
+        if (!this.offlineCapture) return null;
+        let e = this.offlineCapture.fish[a.id];
+        if (!e) {
+            e = {
+                fishName: a.fishName, fishArt: a.fishArt, casts: 0,
+                fishId: a.dropItemId, fishCount: 0, rares: [], round: 0, cap: 0,
+            };
+            this.offlineCapture.fish[a.id] = e;
+        }
+        return e;
+    }
+
+    private finishOfflineReport(offlineMs: number) {
+        const cap = this.offlineCapture;
+        const plant = cap ? cap.plant : [];
+        const craft = cap ? cap.craft : [];
+        const wood = cap ? Object.keys(cap.wood).map((k) => cap.wood[k]) : [];
+        const fish = cap ? Object.keys(cap.fish).map((k) => cap.fish[k]) : [];
+        // 离线超过 5 分钟才弹离线收益框
+        if (offlineMs > 5 * 60 * 1000) {
+            this.pendingOfflineReport = { offlineMs, plant, wood, fish, craft };
+        }
+        this.offlineCapture = null;
+    }
+
+    /** 取走冷启动离线报告（取一次就清空） */
+    takeOfflineReport(): OfflineReport | null {
+        const r = this.pendingOfflineReport;
+        this.pendingOfflineReport = null;
+        return r;
     }
 
     // ---------------------------------------------------------------- 境界
@@ -266,10 +429,10 @@ class PlayerState {
 
     // ---------------------------------------------------------------- 灵脉矿洞
 
-    /** 某条灵脉当前等级（未初始化时按 1 级） */
+    /** 某条灵脉当前等级（0 = 未解锁，新档默认未解锁） */
     mineLevel(id: MineId): number {
         const lv = this.mines[id];
-        return typeof lv === 'number' ? lv : 1;
+        return typeof lv === 'number' ? lv : 0;
     }
 
     /** 当前大境界允许的灵脉等级上限 */
@@ -277,16 +440,21 @@ class PlayerState {
         return mineCapOfTier(realmTierIndex(this.realmIndex));
     }
 
-    /** 某条灵脉从当前等级升下一级要多少灵石（满级返回 0） */
+    /** 某条灵脉从当前等级升下一级要多少灵石（0 级 = 解锁费；满级返回 0） */
     mineUpgradeCost(id: MineId): number {
-        return mineUpgradeCost(this.mineLevel(id));
+        const def = mineById(id);
+        if (!def) return 0;
+        const lv = this.mineLevel(id);
+        if (lv >= def.levels.length) return 0;
+        return def.levels[lv].cost;
     }
 
-    /** 某条灵脉当前带来的加成比例（0.05 = +5%） */
+    /** 某条灵脉当前带来的加成比例（读当前等级对应的数组对象） */
     mineBonusOf(id: MineId): number {
         const def = mineById(id);
         if (!def) return 0;
-        return this.mineLevel(id) * def.perLevel;
+        const lv = this.mineLevel(id);
+        return lv > 0 && lv <= def.levels.length ? def.levels[lv - 1].effect : 0;
     }
 
     /** 聚灵脉：修为获取倍率 */
@@ -299,10 +467,13 @@ class PlayerState {
         return 1 + this.mineBonusOf('huiling');
     }
 
-    /** 两条灵脉当前每分钟灵石产出的合计（/小时） */
+    /** 两条灵脉当前灵石产出的合计（/小时） */
     mineStonePerHour(): number {
         let total = 0;
-        for (const def of MINES) total += def.stonePerHourPerLevel * this.mineLevel(def.id);
+        for (const def of MINES) {
+            const lv = this.mineLevel(def.id);
+            if (lv > 0 && lv <= def.levels.length) total += def.levels[lv - 1].stonePerHour;
+        }
         return total;
     }
 
@@ -311,14 +482,14 @@ class PlayerState {
         return realmAt(this.realmIndex).stonePerHour + this.mineStonePerHour();
     }
 
-    /** 点升级：校验满级 / 境界上限 / 灵石，足够就扣灵石并升 1 级 */
+    /** 点升级：校验满级 / 境界上限 / 灵石，足够就扣灵石并升 1 级（0→1 即解锁） */
     upgradeMine(id: MineId): 'ok' | 'invalid' | 'max' | 'locked' | 'stone' {
         const def = mineById(id);
         if (!def) return 'invalid';
         const lv = this.mineLevel(id);
-        if (lv >= def.maxLevel) return 'max';
+        if (lv >= def.levels.length) return 'max';
         if (lv >= this.mineRealmCap()) return 'locked';
-        const cost = mineUpgradeCost(lv);
+        const cost = this.mineUpgradeCost(id);
         if (this.stone < cost) return 'stone';
         this.stone -= cost;
         this.mines[id] = lv + 1;
@@ -329,8 +500,124 @@ class PlayerState {
     private ensureMines() {
         for (const def of MINES) {
             const lv = this.mineLevel(def.id);
-            this.mines[def.id] = Math.max(1, Math.min(def.maxLevel, Math.floor(lv)));
+            this.mines[def.id] = Math.max(0, Math.min(def.levels.length, Math.floor(lv)));
         }
+    }
+
+    // ---------------------------------------------------------------- 万兽栏
+
+    private ensureBeasts() {
+        const slots: string[] = [];
+        for (let i = 0; i < BEAST_SLOTS.length; i += 1) {
+            const raw = Array.isArray(this.beastSlots) ? this.beastSlots[i] : '';
+            slots.push(typeof raw === 'string' && beastById(raw) ? raw : '');
+        }
+        this.beastSlots = slots;
+
+        const next: Record<string, BeastOwnedState> = {};
+        for (const def of BEASTS) {
+            const raw = this.beasts[def.id];
+            const level = raw && typeof raw.level === 'number'
+                ? Math.floor(raw.level) : def.baseLevel;
+            const intimacy = raw && typeof raw.intimacy === 'number'
+                ? raw.intimacy : def.baseIntimacy;
+            const satiety = raw && typeof raw.satiety === 'number'
+                ? raw.satiety : def.baseSatiety;
+            next[def.id] = {
+                level: Math.max(1, Math.min(BEAST_MAX_LEVEL, level)),
+                intimacy: Math.max(0, Math.min(100, intimacy)),
+                satiety: Math.max(0, Math.min(100, satiety)),
+                deployed: !!(raw && raw.deployed),
+            };
+        }
+        this.beasts = next;
+
+        // 特产计时：已放入栏位的产出型灵兽必须有起点；未放入的清掉
+        const nextProduce: Record<string, BeastProduceState> = {};
+        for (const def of BEASTS) {
+            if (!def.specialty) continue;
+            if (this.beastSlots.indexOf(def.id) < 0) continue;
+            const raw = this.beastProduce[def.id];
+            nextProduce[def.id] = {
+                since: raw && typeof raw.since === 'number' ? raw.since : Date.now(),
+            };
+        }
+        this.beastProduce = nextProduce;
+    }
+
+    /** 结算灵兽特产：已放入栏位的产出型灵兽按 perHour 累计入包 */
+    settleBeasts() {
+        const now = Date.now();
+        for (const def of BEASTS) {
+            const sp = def.specialty;
+            if (!sp || sp.perHour <= 0) continue;
+            if (this.beastSlots.indexOf(def.id) < 0) continue;
+            const rec = this.beastProduce[def.id];
+            if (!rec || typeof rec.since !== 'number') {
+                this.beastProduce[def.id] = { since: now };
+                continue;
+            }
+            const intervalMs = 3600000 / sp.perHour;
+            const due = Math.floor((now - rec.since) / intervalMs);
+            if (due <= 0) continue;
+            this.addItem(sp.itemId, due);
+            rec.since += due * intervalMs;
+            this.markDirty();
+        }
+    }
+
+    /** 栏位是否已按当前大境界解锁 */
+    beastSlotUnlocked(slotIndex: number): boolean {
+        const slot = BEAST_SLOTS[slotIndex];
+        return !!slot && realmTierIndex(this.realmIndex) >= slot.unlockTier;
+    }
+
+    /** 把一只暂未放入栏位的灵兽放进指定空栏位 */
+    placeBeast(slotIndex: number, beastId: string): boolean {
+        if (!this.beastSlotUnlocked(slotIndex)) return false;
+        if (!beastById(beastId)) return false;
+        if (this.beastSlots[slotIndex]) return false;
+        if (this.beastSlots.indexOf(beastId) >= 0) return false;
+        this.beastSlots[slotIndex] = beastId;
+        const def = beastById(beastId);
+        if (def && def.specialty) this.beastProduce[beastId] = { since: Date.now() };
+        this.save();
+        return true;
+    }
+
+    /** 找一只还没被放进任何栏位的灵兽（给空栏位「放入灵兽」用） */
+    findUnassignedBeast(): string | null {
+        for (const def of BEASTS) {
+            if (this.beastSlots.indexOf(def.id) < 0) return def.id;
+        }
+        return null;
+    }
+
+    /** 喂食：按数量消耗灵植/水产，饱食度 / 亲密度按每份效果累加，均不超过 100 */
+    feedBeastWithItem(
+        beastId: string, itemId: string, count = 1,
+    ): 'ok' | 'no-beast' | 'no-item' | 'bad-item' | 'invalid' {
+        const st = this.beasts[beastId];
+        if (!st) return 'no-beast';
+        if (!Number.isInteger(count) || count < 1) return 'invalid';
+        const item = itemById(itemId);
+        if (!item || (item.category !== '灵药' && item.category !== '水产')) return 'bad-item';
+        if (this.itemCount(itemId) < count) return 'no-item';
+        const effect = feedEffectOfItem(itemId);
+        this.removeItem(itemId, count);
+        st.satiety = Math.min(100, st.satiety + effect.satiety * count);
+        st.intimacy = Math.min(100, st.intimacy + effect.intimacy * count);
+        this.save();
+        return 'ok';
+    }
+
+    /** 出战 / 休息切换，返回切换后是否出战中 */
+    toggleBeastDeployed(beastId: string): boolean {
+        const st = this.beasts[beastId];
+        if (!st) return false;
+        st.deployed = !st.deployed;
+        this.save();
+        return st.deployed;
     }
 
     /** 当前灵力（取整，给 UI） */
@@ -821,7 +1108,11 @@ class PlayerState {
         }
         if (count === 0) return;
 
-        this.pendingOfflineHarvest = { count, gains: this.mergeGains(all) };
+        const gains = this.mergeGains(all);
+        if (this.offlineCapture) {
+            for (const g of gains) this.addOfflineGain(this.offlineCapture.plant, g.id, g.name, g.count);
+        }
+        this.pendingOfflineHarvest = { count, gains };
         this.save();
     }
 
@@ -962,20 +1253,34 @@ class PlayerState {
         // 每产出一份扣一份灵力；不够就停下，这一份不产出
         let gained = 0;
         let stopped = false;
+        let offlineEntry: OfflineWoodEntry | null = null;
         for (let i = st.round; i < due; i += 1) {
             if (!this.payStaminaForItem(this.pillStaminaCost(a.startStamina))) {
                 stopped = true;
                 break;
             }
             this.addItem(a.dropItemId, 1);
+            if (!offlineEntry) offlineEntry = this.offlineWoodOf(a);
+            if (offlineEntry) {
+                offlineEntry.chops += 1;
+                offlineEntry.dropCount += 1;
+            }
             // 稀有掉落用确定性骰子：同一份产出（区域 + 序号）永远同一个结果，
             // 这样「结算 → 回滚 → 重算」是幂等的，不会因为杀进程重摇而白得稀有物
-            if (this.rollCrit(a.id, i, a.critRate)) this.addItem(a.rareItemId, 1);
+            if (this.rollCrit(a.id, i, a.critRate)) {
+                this.addItem(a.rareItemId, 1);
+                const rare = itemById(a.rareItemId);
+                if (offlineEntry) this.addOfflineGain(offlineEntry.rares, a.rareItemId, rare ? rare.name : a.rareItemId, 1);
+            }
             gained += 1;
         }
         if (gained === 0 && !stopped) return;
         st.round += gained;
         if (stopped || st.round >= cap) st.since = null;
+        if (offlineEntry) {
+            offlineEntry.round = st.round;
+            offlineEntry.cap = cap;
+        }
         if (gained > 0) {
             // 砍下一份木材 = 一次砍伐，计入仙府的每日「伐木」任务（跨天先重置再累加）
             this.ensureDailyTasks();
@@ -1068,7 +1373,7 @@ class PlayerState {
 
     private ensureWaters() {
         for (const a of WATER_AREAS) {
-            if (!this.waters[a.id]) this.waters[a.id] = { since: null, round: 0 };
+            if (!this.waters[a.id]) this.waters[a.id] = { since: null, round: 0, casts: 0 };
         }
     }
 
@@ -1089,33 +1394,61 @@ class PlayerState {
         return !!st && st.since !== null;
     }
 
-    /** 把已经钓到但还没入账的产出发到背包，并推进本轮计数 */
+    /** 把已经抛竿但还没结算的次发给到背包：每次抛竿都扣灵力，按 catchRate 决定是否上鱼 */
     settleWater(id: string) {
         const a = this.waterAreaOf(id);
         const st = this.waters[id];
         if (!a || !st || st.since === null) return;
 
         const cap = this.waterCap(id);
-        const due = Math.min(cap, Math.floor((Date.now() - st.since) / 1000 / a.secondsPerItem));
-        if (due <= st.round) return;
+        const due = Math.floor((Date.now() - st.since) / 1000 / a.secondsPerItem);
+        if (due <= st.casts) return;
 
-        // 每钓上一条扣一份灵力；不够就停下，这一条不产出
-        let gained = 0;
+        let casts = 0;
         let stopped = false;
-        for (let i = st.round; i < due; i += 1) {
-            if (!this.payStaminaForItem(a.startStamina)) {
+        let offlineEntry: OfflineFishEntry | null = null;
+        for (let i = st.casts; i < due; i += 1) {
+            if (st.round >= cap) {
                 stopped = true;
                 break;
             }
+            // 抛竿即扣灵力：不管这一竿有没有上鱼
+            if (!this.payStaminaForItem(this.pillStaminaCost(a.startStamina))) {
+                stopped = true;
+                break;
+            }
+            casts += 1;
+            st.casts = i + 1;
+            if (!offlineEntry) offlineEntry = this.offlineFishOf(a);
+            if (offlineEntry) offlineEntry.casts += 1;
+
+            // 上鱼判定：确定性骰子，同一竿永远同一个结果
+            if (!this.rollCrit(`${a.id}#catch`, i, a.catchRate)) continue;
+
+            st.round += 1;
             this.addItem(a.dropItemId, 1);
-            // 同上：确定性骰子，保证重算结果一致
-            if (this.rollCrit(a.id, i, a.critRate)) this.addItem(a.rareItemId, 1);
-            gained += 1;
+            if (offlineEntry) {
+                offlineEntry.fishCount += 1;
+                offlineEntry.fishId = a.dropItemId;
+            }
+            // 每上一条，按 critRate 额外掉一个稀有物
+            if (this.rollCrit(a.id, i, a.critRate)) {
+                this.addItem(a.rareItemId, 1);
+                const rare = itemById(a.rareItemId);
+                if (offlineEntry) this.addOfflineGain(offlineEntry.rares, a.rareItemId, rare ? rare.name : a.rareItemId, 1);
+            }
+            if (st.round >= cap) {
+                stopped = true;
+                break;
+            }
         }
-        if (gained === 0 && !stopped) return;
-        st.round += gained;
+        if (offlineEntry) {
+            offlineEntry.round = st.round;
+            offlineEntry.cap = cap;
+        }
+        if (casts === 0 && !stopped) return;
         if (stopped || st.round >= cap) st.since = null;
-        if (gained > 0) this.notifyStamina();
+        if (casts > 0) this.notifyStamina();
         this.markDirty();
     }
 
@@ -1171,6 +1504,7 @@ class PlayerState {
         if (!this.canSpendStamina(this.waterAreaOf(id)?.startStamina ?? 1)) return false;
         st.since = Date.now();
         st.round = 0;
+        st.casts = 0;
         this.save();
         return true;
     }
@@ -1380,6 +1714,18 @@ class PlayerState {
         };
     }
 
+    private serializeBeasts(): Record<string, BeastOwnedState> {
+        const out: Record<string, BeastOwnedState> = {};
+        for (const id of Object.keys(this.beasts)) out[id] = { ...this.beasts[id] };
+        return out;
+    }
+
+    private serializeBeastProduce(): Record<string, BeastProduceState> {
+        const out: Record<string, BeastProduceState> = {};
+        for (const id of Object.keys(this.beastProduce)) out[id] = { ...this.beastProduce[id] };
+        return out;
+    }
+
     /** 把当前状态序列化成存档 JSON（本地落盘与云上传共用这一份） */
     serialize(): string {
         this.syncStamina();
@@ -1410,6 +1756,9 @@ class PlayerState {
             forests: { ...this.forests },
             waters: { ...this.waters },
             mines: { ...this.mines },
+            beastSlots: this.beastSlots.slice(),
+            beasts: this.serializeBeasts(),
+            beastProduce: this.serializeBeastProduce(),
             craftingId: this.craftingId,
             craftingStartAt: this.craftingStartAt,
             craftingCost: this.craftingCost.map((c) => ({ id: c.id, count: c.count })),
@@ -1506,23 +1855,54 @@ class PlayerState {
                 this.forests = next;
             }
             if (d.waters && typeof d.waters === 'object') {
-                const nextW: Record<string, { since: number | null; round: number }> = {};
+                const nextW: Record<string, { since: number | null; round: number; casts: number }> = {};
                 for (const k of Object.keys(d.waters)) {
                     const v = d.waters[k];
                     if (!v || typeof v !== 'object') continue;
+                    const round = typeof v.round === 'number' && v.round > 0 ? Math.floor(v.round) : 0;
                     nextW[k] = {
                         since: typeof v.since === 'number' ? v.since : null,
-                        round: typeof v.round === 'number' && v.round > 0 ? Math.floor(v.round) : 0,
+                        round,
+                        // v18 之前没有抛竿计数：当时每竿必上鱼，已钓获数就等于已抛竿数
+                        casts: typeof v.casts === 'number' && v.casts >= 0 ? Math.floor(v.casts) : round,
                     };
                 }
                 this.waters = nextW;
             }
-            // v17：灵脉矿洞上线，老存档没有等级，由 ensureMines 补默认 1 级
+            // v17：灵脉矿洞上线；v19：两条灵脉默认改为未解锁（0 级），旧档等级统一重置
             this.mines = {};
-            if (d.mines && typeof d.mines === 'object') {
-                for (const def of MINES) {
-                    const v = d.mines[def.id];
-                    if (typeof v === 'number') this.mines[def.id] = Math.floor(v);
+            if (typeof d.ver !== 'number' || d.ver >= 19) {
+                if (d.mines && typeof d.mines === 'object') {
+                    for (const def of MINES) {
+                        const v = d.mines[def.id];
+                        if (typeof v === 'number') this.mines[def.id] = Math.floor(v);
+                    }
+                }
+            }
+            // v20：万兽栏上线；v21：初始栏位改为空闲（由玩家点「放入灵兽」选择），旧档栏位清空
+            this.beastSlots = typeof d.ver === 'number' && d.ver >= 21 && Array.isArray(d.beastSlots)
+                ? d.beastSlots.filter((id): id is string => typeof id === 'string')
+                : [];
+            this.beastProduce = {};
+            if (d.beastProduce && typeof d.beastProduce === 'object') {
+                for (const def of BEASTS) {
+                    const v = d.beastProduce[def.id];
+                    if (v && typeof v.since === 'number') this.beastProduce[def.id] = { since: v.since };
+                }
+            }
+            // v22：临时成长数值重置为新默认（收下时亲密度 0、饱食度 20）
+            this.beasts = {};
+            if (typeof d.ver === 'number' && d.ver >= 22 && d.beasts && typeof d.beasts === 'object') {
+                for (const def of BEASTS) {
+                    const v = d.beasts[def.id];
+                    if (v && typeof v === 'object') {
+                        this.beasts[def.id] = {
+                            level: typeof v.level === 'number' ? v.level : def.baseLevel,
+                            intimacy: typeof v.intimacy === 'number' ? v.intimacy : def.baseIntimacy,
+                            satiety: typeof v.satiety === 'number' ? v.satiety : def.baseSatiety,
+                            deployed: v.deployed === true,
+                        };
+                    }
                 }
             }
             this.craftingId = typeof d.craftingId === 'string' && d.craftingId ? d.craftingId : null;
@@ -1725,6 +2105,7 @@ class PlayerState {
         this.ensureForests();
         this.ensureWaters();
         this.ensureMines();
+        this.ensureBeasts();
 
         // 调试：固定成随时可突破的状态
         this.applyBreakTestState();

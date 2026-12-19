@@ -63,9 +63,10 @@ export class XianfuPanel extends Component {
         this.node.on(Node.EventType.TOUCH_START, this.closeTip, this);
     }
 
-    /** 每次切回仙府页：头顶数字立刻是最新的，别停在离开前的值 */
+    /** 每次切回仙府页：头顶数字 / 灵力卡立刻是最新的，别停在离开前的值 */
     onEnable() {
         this.refreshIdleNumbers();
+        if (this.spirit) this.spirit.refresh();
     }
 
     onDestroy() {

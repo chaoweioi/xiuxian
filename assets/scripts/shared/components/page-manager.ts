@@ -1,4 +1,4 @@
-﻿import { _decorator, Component, Node, UITransform, Layers } from 'cc';
+import { _decorator, Component, Node, UITransform, Layers } from 'cc';
 import { LoadingScreen } from './loading-screen';
 import { XianfuPanel } from '../../xianfu/components/xianfu-panel';
 import { BottomBar } from './bottom-bar';
@@ -8,6 +8,8 @@ import { BreakPanel } from '../../break/components/break-panel';
 import { buffs } from '../services/buffs';
 import { StubPanel } from '../../raid/components/stub-panel';
 import { LingyuPanel } from '../../lingyu/components/lingyu-panel';
+import { player } from '../services/player-state';
+import { showOfflineReport } from './offline-report-dialog';
 
 const { ccclass } = _decorator;
 
@@ -66,6 +68,9 @@ export class PageManager extends Component {
     private onLoaded() {
         this.loaded = true;
         this.show(this.current);
+        // 冷启动离线报告：加载页收尾、页面亮出来后弹一次
+        const report = player.takeOfflineReport();
+        if (report) showOfflineReport(this.node, report);
     }
 
     private onBarSelect(key: string) {
