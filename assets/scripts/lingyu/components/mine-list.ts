@@ -11,7 +11,7 @@ import {
 import { colorOf, withAlpha } from '../../shared/constants/game-colors';
 import { player } from '../../shared/services/player-state';
 import {
-    MINES, MineDef, MINE_MAX_LEVEL, mineCapOfTier, mineUpgradeCost, formatStone,
+    MINES, MineDef, mineCapOfTier, formatStone,
 } from '../../shared/constants/mines';
 import { realmTierIndex, realmTierLabel } from '../../shared/constants/realms';
 import { AddLabelFn, ToastFn } from '../types/lingyu-types';
@@ -202,25 +202,27 @@ export class MineList {
     private updateCard(c: MineCard, force: boolean) {
         const { def } = c;
         const lv = player.mineLevel(def.id);
+        const maxLv = def.levels.length;
         const tier = realmTierIndex(player.realmIndex);
         const cap = mineCapOfTier(tier);
-        const maxed = lv >= MINE_MAX_LEVEL;
+        const maxed = lv >= maxLv;
         const locked = !maxed && lv >= cap;
-        const cost = maxed ? 0 : mineUpgradeCost(lv);
+        const cost = maxed ? 0 : player.mineUpgradeCost(def.id);
         const enough = !maxed && player.stone >= cost;
+        const lvData = lv > 0 && lv <= maxLv ? def.levels[lv - 1] : null;
 
         const sig = `${lv}|${cap}|${maxed ? 1 : 0}|${locked ? 1 : 0}|${enough ? 1 : 0}`;
         if (!force && sig === c.sig) return;
         c.sig = sig;
 
-        // 标题 + 紧跟标签
-        c.title.string = `${def.name} · Lv.${lv}`;
+        // 标题 + 紧跟标签（0 级 = 未解锁）
+        c.title.string = lv === 0 ? `${def.name} · 未解锁` : `${def.name} · Lv.${lv}`;
         c.title.updateRenderData(true);
         const tw = c.title.node.getComponent(UITransform)?.width || 0;
         c.tagNode.setPosition(INFO_X + tw + 8 + TAG_W / 2, TITLE_Y, 0);
 
         // 效果行
-        const pct = Math.round(lv * def.perLevel * 100);
+        const pct = Math.round((lvData ? lvData.effect : 0) * 100);
         c.effect.string = `${def.effectName} +${pct}%`;
 
         // 进度条
@@ -229,30 +231,31 @@ export class MineList {
         g.fillColor = colorOf('statBg');
         g.roundRect(0, -BAR_H / 2, BAR_W, BAR_H, BAR_H / 2);
         g.fill();
-        const fw = BAR_W * Math.min(1, lv / MINE_MAX_LEVEL);
+        const fw = BAR_W * Math.min(1, lv / maxLv);
         if (fw > 0) {
             const r = Math.min(BAR_H / 2, fw / 2);
             g.fillColor = colorOf('barFillCyan');
             g.roundRect(0, -BAR_H / 2, fw, BAR_H, r);
             g.fill();
         }
-        c.barText.string = `${lv} / ${MINE_MAX_LEVEL}`;
+        c.barText.string = `${lv} / ${maxLv}`;
 
         // 矿洞产出
-        c.outText.string = `灵石产出：+${def.stonePerHourPerLevel * lv} / 小时`;
+        c.outText.string = `灵石产出：+${lvData ? lvData.stonePerHour : 0} / 小时`;
 
-        // 升级费用
+        // 升级/解锁费用
         c.costPrefix.node.active = !maxed;
         c.costIcon.active = !maxed;
         c.costNum.node.active = !maxed;
         if (!maxed) {
+            c.costPrefix.string = lv === 0 ? '解锁需：' : '升级需：';
             c.costNum.string = formatStone(cost);
             c.costNum.color = enough ? colorOf('upGreen') : colorOf('warn');
         }
 
         // 境界上限提示：常驻卡片最底部；还能再升时补充突破后的上限
         c.lockTip.node.active = true;
-        if (cap < MINE_MAX_LEVEL) {
+        if (cap < maxLv) {
             const nextCap = mineCapOfTier(tier + 1);
             c.lockTip.string =
                 `当前境界上限 Lv.${cap}，突破${realmTierLabel(tier + 1)}可升至 Lv.${nextCap}`;
@@ -276,7 +279,7 @@ export class MineList {
             c.btnLabel.string = '已满级';
             c.btnLabel.color = withAlpha(colorOf('ink'), 110);
         } else if (enough) {
-            c.btnLabel.string = '升级';
+            c.btnLabel.string = lv === 0 ? '解锁' : '升级';
             c.btnLabel.color = colorOf('onAccent');
         } else {
             c.btnLabel.string = '灵石不足';

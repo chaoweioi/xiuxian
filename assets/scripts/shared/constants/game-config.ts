@@ -32,7 +32,7 @@ export const GAME_CONFIG = {
     showBreakResultPanel: true,
 
     /** 游戏版本号（设置弹框显示用；发版时手改，和 changelog.ts 的编号对齐） */
-    version: '0.0.28',
+    version: '0.0.36',
 
     /**
      * 开发模式：不消耗任何物资（突破材料/解锁木材/种子/炼丹材料）

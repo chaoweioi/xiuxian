@@ -23,6 +23,8 @@ export class IdleCard {
     private expGroup: { node: Node; icon: Node; label: Label } | null = null;
     private stoneGroup: { node: Node; icon: Node; label: Label } | null = null;
     private tip: Node | null = null;
+    /** 说明浮层第一行（挂机产出数值会随境界 / 灵脉升级变化） */
+    private tipValueLabel: Label | null = null;
 
     // 序列帧
     private avatarSprite: Sprite | null = null;
@@ -135,10 +137,15 @@ export class IdleCard {
         hl.isBold = true;
         hl.color = colorOf('ink');
 
-        // 说明浮层
+        // 说明浮层：高度按内容行数收（上下内边距 18 + 每行 32）
+        const TIP_W = 470;
+        const TIP_LINE_H = 32;
+        const TIP_PAD_Y = 18;
+        const TIP_LINE_COUNT = 2;
+        const TIP_H = TIP_PAD_Y * 2 + TIP_LINE_COUNT * TIP_LINE_H;
         const tip = new Node('tip');
         tip.layer = Layers.Enum.UI_2D;
-        tip.addComponent(UITransform).setContentSize(470, 150);
+        tip.addComponent(UITransform).setContentSize(TIP_W, TIP_H);
         card.addChild(tip);
         tip.setPosition(0, -190, 0);
         tip.active = false;
@@ -146,32 +153,38 @@ export class IdleCard {
 
         const tipBg = new Node('tipBg');
         tipBg.layer = Layers.Enum.UI_2D;
-        tipBg.addComponent(UITransform).setContentSize(470, 150);
+        tipBg.addComponent(UITransform).setContentSize(TIP_W, TIP_H);
         tip.addChild(tipBg);
         const tg2 = tipBg.addComponent(Graphics);
         tg2.fillColor = withAlpha(colorOf('cardBg'), 246);
-        tg2.roundRect(-235, -75, 470, 150, 16);
+        tg2.roundRect(-TIP_W / 2, -TIP_H / 2, TIP_W, TIP_H, 16);
         tg2.fill();
         tg2.lineWidth = 1.5;
         tg2.strokeColor = colorOf('ink', 40);
-        tg2.roundRect(-235, -75, 470, 150, 16);
+        tg2.roundRect(-TIP_W / 2, -TIP_H / 2, TIP_W, TIP_H, 16);
         tg2.stroke();
 
-        const tipLines = [
-            `挂机产出　修为 +${(player.cultivateSpeed() * 3600).toFixed(4)} / 时　灵石 +${player.idleStonePerHour()} / 时`,
-            `最多累积 ${GAME_CONFIG.idleCapHours} 小时，满了停止增长`,
-            '回来点「收取」入账，别浪费',
-        ];
+        const lineY0 = TIP_H / 2 - TIP_PAD_Y - TIP_LINE_H / 2;
+        this.tipValueLabel = addLabel(tip, '', 14, colorOf('ink'), 0, lineY0, 0.5, 0.5);
+        addLabel(tip, `最多累积 ${GAME_CONFIG.idleCapHours} 小时，满了停止增长`, 14, colorOf('ink'), 0, lineY0 - TIP_LINE_H, 0.5, 0.5);
+        this.refreshTip();
         // 点浮层本身不触发“外部关闭”，但点它也会收起
         tip.on(Node.EventType.TOUCH_START, (e: EventTouch) => { e.propagationStopped = true; });
-        tipLines.forEach((t, i) => {
-            addLabel(tip, t, 14, colorOf('ink'), 0, 46 - i * 32, 0.5, 0.5);
-        });
 
         // 问号自身的点击不冒泡到 Canvas，否则会先被外部关闭再被这里重新打开（闪一下）
         help.on(Node.EventType.TOUCH_START, (e: EventTouch) => { e.propagationStopped = true; });
-        help.on(Node.EventType.TOUCH_END, () => { tip.active = !tip.active; });
+        help.on(Node.EventType.TOUCH_END, () => {
+            this.refreshTip();
+            tip.active = !tip.active;
+        });
         tip.on(Node.EventType.TOUCH_END, () => { tip.active = false; });
+    }
+
+    /** 刷新说明浮层里的挂机产出数值（境界突破 / 灵脉升级后都要跟着变） */
+    refreshTip() {
+        if (!this.tipValueLabel || !this.tipValueLabel.isValid) return;
+        this.tipValueLabel.string =
+            `挂机产出　修为 +${(player.cultivateSpeed() * 3600).toFixed(4)} / 时　灵石 +${player.idleStonePerHour()} / 时`;
     }
 
     /** 序列帧播放 */
@@ -205,6 +218,7 @@ export class IdleCard {
     /** 头顶资源计数：数值变了就放大回弹 */
     refresh(pe: number, ps: number, full: boolean) {
         if (!this.expGroup) return;
+        this.refreshTip();
 
         const expText = String(pe);
         if (this.expGroup.label.string !== expText) {

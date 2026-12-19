@@ -152,6 +152,7 @@ export class GlobalRoot extends Component {
         this.forestTimer = 0;
         player.settleForests();
         player.settleWaters();
+        player.settleBeasts();
 
         // settle 只标脏（产出可以由时间戳重算），这里合并落盘：
         // 1 秒最多写一次，避免「每份产出一次全量写盘」和回前台时的连写尖峰

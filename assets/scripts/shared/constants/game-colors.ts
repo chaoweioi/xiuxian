@@ -65,6 +65,11 @@ export const COLOR_HEX = {
     onAccent: '#FFFFFF',
     /** 打坐底图遮罩（浅色=薄白提亮，暗色=深蓝压夜景） */
     veil: '#FFFFFF',
+    /** 万兽栏：灵兽品质色（浅灰 / 浅绿 / 浅蓝 / 浅金） */
+    beastCommon: '#D9DEE2',
+    beastSpirit: '#BFE6C8',
+    beastRare: '#BFE0F2',
+    beastImmortal: '#F0D79A',
 };
 
 /** '#RRGGBB' → cc.Color */

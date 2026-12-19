@@ -15,6 +15,14 @@ export interface ChangelogEntry {
 
 /** 新 → 旧 */
 export const CHANGELOG: ChangelogEntry[] = [
+    { version: 'v0.0.36', text: '灵兽毛产出入包，背包新增灵兽材料分类' },
+    { version: 'v0.0.35', text: '喂食支持选择数量，修复输入框与计数体验' },
+    { version: 'v0.0.34', text: '万兽栏按境界显示栏位，空栏位可选兽放入' },
+    { version: 'v0.0.33', text: '灵脉矿洞默认未解锁，升级后收益实时刷新' },
+    { version: 'v0.0.32', text: '离线收益弹框支持图标与砍伐垂钓明细' },
+    { version: 'v0.0.31', text: '新增万兽栏玩法，可放入灵兽、喂食与产出' },
+    { version: 'v0.0.30', text: '钓鱼加入上鱼几率，空竿也扣除灵力' },
+    { version: 'v0.0.29', text: '新增离线收益弹框，上线结算离线所得' },
     { version: 'v0.0.28', text: '挂机灵石基础产出改由境界表配置' },
     { version: 'v0.0.27', text: '矿洞去锁图标、按钮左移；修为按小时显示' },
     { version: 'v0.0.26', text: '矿洞图标比例、字号与去色带阴影' },

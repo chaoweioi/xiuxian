@@ -20,6 +20,7 @@ import { StaminaBar } from './stamina-bar';
 import { showBagPanel } from './bag-panel';
 import { DanfangList } from './danfang-list';
 import { MineList } from './mine-list';
+import { BeastList } from './beast-list';
 import { attachOverlay } from './overlay';
 import { BagCategory, itemById } from '../../shared/constants/items';
 import { player, HarvestGain } from '../../shared/services/player-state';
@@ -44,7 +45,7 @@ const BAG_CATEGORY_OF_TAB: Record<string, BagCategory> = {
     碧水潭: '水产',
     丹房: '丹药',
     灵脉矿洞: '灵矿',
-    万兽栏: '灵兽',
+    万兽栏: '灵兽材料',
 };
 
 /**
@@ -85,6 +86,7 @@ export class LingyuPanel extends Component {
     private forest!: ForestList;
     private water!: WaterList;
     private mine!: MineList;
+    private beast!: BeastList;
 
     /** 一键收获按钮的绘制对象：随「有没有成熟作物」切换金 / 灰 */
     private harvestAllG: Graphics | null = null;
@@ -122,12 +124,7 @@ export class LingyuPanel extends Component {
         if (this.offStamina) this.offStamina();
     }
 
-    /** 每次切到灵域：把冷启动时离线自动收获的结果提示一次 */
     onEnable() {
-        const notice = player.takeOfflineHarvest();
-        if (notice) {
-            this.toast(`离线自动收获 · ${notice.count} 株 ${this.gainText(notice.gains)}`);
-        }
         this.refreshHarvestAllState();
         this.refreshAutoHarvestVisibility();
     }
@@ -151,6 +148,8 @@ export class LingyuPanel extends Component {
             if (this.tabIndex === 3 && this.danfangList) this.danfangList.refresh();
             // 灵脉矿洞：境界突破 / 灵石变化后刷新卡片
             if (this.tabIndex === 4) this.mine.refresh();
+            // 万兽栏：境界解锁 / 喂食 / 出战状态变化后刷新
+            if (this.tabIndex === 5) this.beast.refresh();
             this.refreshHarvestAllState();
             this.refreshAutoHarvestVisibility();
         }
@@ -193,6 +192,13 @@ export class LingyuPanel extends Component {
             viewW: this.viewW,
             addLabel: this.addLabelFn,
             toast: (text) => this.toast(text),
+        });
+        this.beast = new BeastList({
+            page: this.node,
+            viewW: this.viewW,
+            addLabel: this.addLabelFn,
+            toast: (text) => this.toast(text),
+            onHeight: (h) => this.onBeastHeight(h),
         });
         this.buildTabs();
         this.buildScrollView();
@@ -357,7 +363,7 @@ export class LingyuPanel extends Component {
         btn.on(Node.EventType.TOUCH_END, () => {
             player.setOfflineAutoHarvest(!player.offlineAutoHarvest);
             paint();
-            this.toast(player.offlineAutoHarvest ? '已开启：离线时成熟作物自动收取' : '已开启：离线时成熟作物自动收取');
+            // this.toast(player.offlineAutoHarvest ? '已开启：离线时成熟作物自动收取' : '已开启：离线时成熟作物自动收取');
         });
     }
 
@@ -651,7 +657,8 @@ export class LingyuPanel extends Component {
         else if (index === 2) h = this.water.build(panel);
         // index === 3（丹房）不走这里：整层由 buildDanfangLayer() 直接挂在页面上，面板留空
         else if (index === 4) h = this.mine.build(panel);
-        else if (index > 4) h = buildPlaceholder({ viewW: this.viewW, addLabel: this.addLabelFn }, panel, index);
+        else if (index === 5) h = this.beast.build(panel);
+        else if (index > 5) h = buildPlaceholder({ viewW: this.viewW, addLabel: this.addLabelFn }, panel, index);
 
         pt.setContentSize(this.viewW, h);
         this.panelHeights[index] = h;
@@ -767,8 +774,21 @@ export class LingyuPanel extends Component {
             this.contentH = h;
             this.content.getComponent(UITransform)!.setContentSize(this.viewW, h);
             this.content.setPosition(0, this.baseTopY, 0);
-            // 只有真的解锁了新地、网格变高时才把视线停到最底部；重建/刷新不动滚动位置
-            if (h > prevH && this.scrollView) this.scrollView.scrollToBottom(0);
+            // 只有真的解锁了新地、网格变高且已经超出可视区时，才把视线停到最底部；
+            // 内容还没满一屏时调 scrollToBottom 会把内容按底对齐、顶部反而空出一截
+            if (h > prevH && h > this.viewH && this.scrollView) this.scrollView.scrollToBottom(0);
+        }
+    }
+
+    /** 万兽栏可见栏位数随境界变化后，同步面板与滚动内容高度（不滚动位置） */
+    private onBeastHeight(h: number) {
+        const panel = this.panels[5];
+        if (panel && panel.isValid) panel.getComponent(UITransform)!.setContentSize(this.viewW, h);
+        this.panelHeights[5] = h;
+        if (this.tabIndex === 5 && this.content) {
+            this.contentH = h;
+            this.content.getComponent(UITransform)!.setContentSize(this.viewW, h);
+            this.content.setPosition(0, this.baseTopY, 0);
         }
     }
 
@@ -806,6 +826,8 @@ export class LingyuPanel extends Component {
         if (index === 3 && this.danfangList) this.danfangList.refresh();
         // 进灵脉矿洞立刻刷新一次等级 / 境界上限 / 费用状态
         if (index === 4) this.mine.refresh(true);
+        // 进万兽栏立刻刷新一次解锁 / 等级 / 成长状态
+        if (index === 5) this.beast.refresh(true);
         // 一键收获只属于百草园，快捷抛竿只属于碧水潭
         if (this.harvestAllBtn && this.harvestAllBtn.isValid) {
             this.harvestAllBtn.active = index === 0;

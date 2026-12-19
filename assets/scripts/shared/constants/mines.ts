@@ -2,9 +2,20 @@
  * 灵脉矿洞配置（唯一真源）
  *
  * 两条灵脉：聚灵脉（修为获取加成）/ 回灵脉（灵力恢复加成），每条都提供灵石产出。
- * 等级上限 10；境界上限按大境界放开：炼气 3、筑基 5、金丹 7、元婴 9、化神起 10。
+ * 每条灵脉的等级配置写成 levels 数组：数组下标 0 = Lv.1，依次到 Lv.10；
+ * 每条等级对象的 cost 是「从上一级升到这一级」的灵石花费（Lv.1 的 cost 即解锁费用）。
+ * 两条灵脉默认未解锁（等级 0）。
  */
 export type MineId = 'juling' | 'huiling';
+
+export interface MineLevelDef {
+    /** 本等级效果加成（0.05 = +5%） */
+    effect: number;
+    /** 本等级灵石产出 / 小时 */
+    stonePerHour: number;
+    /** 升到本等级需要的灵石（Lv.1 为解锁费用） */
+    cost: number;
+}
 
 export interface MineDef {
     id: MineId;
@@ -15,42 +26,51 @@ export interface MineDef {
     tag: string;
     /** 效果文案前缀（修为获取 / 灵力恢复） */
     effectName: string;
-    /** 每级效果加成（0.05 = +5%） */
-    perLevel: number;
-    /** 每级灵石产出 / 小时 */
-    stonePerHourPerLevel: number;
-    /** 最高等级 */
-    maxLevel: number;
+    /** 各等级配置：下标 0 = Lv.1 */
+    levels: MineLevelDef[];
 }
 
+/** 聚灵脉 / 回灵脉各等级：效果每级 +5%，灵石产出每级 +10/小时 */
 export const MINES: MineDef[] = [
     {
         id: 'juling', name: '聚灵脉', icon: '聚灵金晶', tag: '修为',
         effectName: '修为获取',
-        perLevel: 0.05, stonePerHourPerLevel: 5, maxLevel: 10,
+        levels: [
+            { effect: 0.05, stonePerHour: 10, cost: 100 },
+            { effect: 0.10, stonePerHour: 15, cost: 200 },
+            { effect: 0.15, stonePerHour: 20, cost: 400 },
+            { effect: 0.20, stonePerHour: 25, cost: 700 },
+            { effect: 0.25, stonePerHour: 30, cost: 1100 },
+            { effect: 0.30, stonePerHour: 35, cost: 1600 },
+            { effect: 0.35, stonePerHour: 40, cost: 2200 },
+            { effect: 0.40, stonePerHour: 45, cost: 2900 },
+            { effect: 0.45, stonePerHour: 50, cost: 3700 },
+            { effect: 0.50, stonePerHour: 55, cost: 4800 },
+        ],
     },
     {
         id: 'huiling', name: '回灵脉', icon: '回灵蓝晶', tag: '灵力',
         effectName: '灵力恢复',
-        perLevel: 0.05, stonePerHourPerLevel: 10, maxLevel: 10,
+        levels: [
+            { effect: 0.05, stonePerHour: 10, cost: 100 },
+            { effect: 0.10, stonePerHour: 15, cost: 200 },
+            { effect: 0.15, stonePerHour: 20, cost: 400 },
+            { effect: 0.20, stonePerHour: 25, cost: 700 },
+            { effect: 0.25, stonePerHour: 30, cost: 1100 },
+            { effect: 0.30, stonePerHour: 35, cost: 1600 },
+            { effect: 0.35, stonePerHour: 40, cost: 2200 },
+            { effect: 0.40, stonePerHour: 45, cost: 2900 },
+            { effect: 0.45, stonePerHour: 50, cost: 3700 },
+            { effect: 0.50, stonePerHour: 55, cost: 4800 },
+        ],
     },
 ];
 
 export const MINE_MAX_LEVEL = 10;
 
-/** 升级价格：1 级升 2 级 1800，之后每级 ×1.6 */
-export const MINE_COST_BASE = 300;
-export const MINE_COST_GROWTH = 2;
-
 /** 当前大境界（tier：0 炼气、1 筑基 …）能升到的最高等级 */
 export function mineCapOfTier(tier: number): number {
     return Math.min(MINE_MAX_LEVEL, 3 + Math.max(0, tier) * 2);
-}
-
-/** 从 lv 升到 lv+1 需要的灵石；已满级返回 0 */
-export function mineUpgradeCost(lv: number): number {
-    if (lv >= MINE_MAX_LEVEL) return 0;
-    return Math.round(MINE_COST_BASE * Math.pow(MINE_COST_GROWTH, Math.max(0, lv - 1)));
 }
 
 export function mineById(id: string): MineDef | null {

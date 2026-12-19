@@ -85,6 +85,10 @@ export interface CropConfig {
 
     /** 品质概率分布（珍品以上）：品阶 → 概率 0~1 */
     qualityDistribution: Partial<Record<CropGrade, number>>;
+
+    /** 每份喂食灵兽增加的饱食度 / 亲密度（CropRow 未填时为 0） */
+    satiety: number;
+    intimacy: number;
 }
 
 /** 一行作物：其余字段（种子 id、分期时长、阶段图标等）由下面统一推导 */
@@ -106,6 +110,10 @@ interface CropRow {
     seedPrice:number;
     /** 收获后的价格（灵石） */
     yieldPrice: number;
+    /** 每份喂食灵兽增加的饱食度（未填按 0） */
+    satiety?: number;
+    /** 每份喂食灵兽增加的亲密度（未填按 0） */
+    intimacy?: number;
     desc: string;
 }
 
@@ -114,7 +122,7 @@ const ROWS: CropRow[] = [
     // ---------------- 炼气期 ----------------
 {
     id: 'linggu', name: '灵谷', grade: 'fan', tier: 0, total: 30, min: 1, max: 3, stamina: 1,
-    seedPrice: 5, yieldPrice: 10,
+    seedPrice: 5, yieldPrice: 10, satiety: 2, intimacy: 1,
     desc: '百草园最基础的灵植，熟得快、收成稳，顶栏的灵谷就是它。',
 },
 {
@@ -257,8 +265,19 @@ export const CROPS: CropConfig[] = ROWS.map((r, i) => {
         seedDropRate: 0.3,
 
         qualityDistribution: {},
+
+        satiety: r.satiety ?? 0,
+        intimacy: r.intimacy ?? 0,
     };
 });
+
+/** 按物品 id 取作物的喂食效果（灵谷等灵药；找不到返回 null） */
+export function cropFeedOfItem(itemId: string): { satiety: number; intimacy: number } | null {
+    for (const c of CROPS) {
+        if (c.cropId === 'crop_' + itemId) return { satiety: c.satiety, intimacy: c.intimacy };
+    }
+    return null;
+}
 
 /** 按种子 id 找作物配置（约定 cropId = 'crop_' + seedId） */
 export function cropOfSeed(seedId: string): CropConfig | null {
