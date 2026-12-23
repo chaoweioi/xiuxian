@@ -6,7 +6,7 @@ import { TopHud } from './top-hud';
 import { SideBar } from './sidebar';
 import { BreakPanel } from '../../break/components/break-panel';
 import { buffs } from '../services/buffs';
-import { StubPanel } from '../../raid/components/stub-panel';
+import { RaidPanel } from '../../raid/components/raid-panel';
 import { LingyuPanel } from '../../lingyu/components/lingyu-panel';
 import { player } from '../services/player-state';
 import { showOfflineReport } from './offline-report-dialog';
@@ -27,6 +27,7 @@ const TASK_OF_KIND: Record<string, { page: string; bar: string; tab?: string }> 
     wood: { page: 'lingyu', bar: 'lingyu', tab: '青木林' },
     plant: { page: 'lingyu', bar: 'lingyu', tab: '百草园' },
     meditate: { page: 'xianfu', bar: 'xianfu' },
+    beast: { page: 'lingyu', bar: 'lingyu', tab: '万兽栏' },
 };
 
 const DEFAULT_PAGE = 'xianfu';
@@ -121,8 +122,7 @@ export class PageManager extends Component {
 
         const brk = this.makePage('page_break', BreakPanel);
 
-        const raid = this.makePage('page_raid', StubPanel);
-        raid.getComponent(StubPanel)!.init('讨伐');
+        const raid = this.makePage('page_raid', RaidPanel);
 
         this.pages.lingyu = domain;
         this.pages.break = brk;

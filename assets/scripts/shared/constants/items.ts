@@ -94,6 +94,7 @@ export const MATERIAL_ITEMS: ItemDef[] = [
     { id: 'stone', name: '灵石', category: '灵矿', icon: '灵石' },
     { id: 'demonCore', name: '妖丹', category: '灵兽材料', icon: '', colorKey: 'demonCore' },
     { id: 'lingshou_mao', name: '灵兽毛', category: '灵兽材料', plant: '灵兽毛', icon: '', colorKey: 'breakGold' },
+    { id: 'shouhun', name: '兽魂', category: '灵兽材料', icon: '', colorKey: 'beastSoul' },
     // 丹房炼出来的丹药（归「丹药」）：回灵丹有专属图
     { id: 'huiling_dan_1', name: '一阶回灵丹', category: '丹药', icon: '', bundleIcon: '一阶-炼气期筑基期-回灵丹', colorKey: 'barFillCyan' },
     { id: 'huiling_dan_2', name: '二阶回灵丹', category: '丹药', icon: '', bundleIcon: '二阶-金丹期元婴期-回灵丹', colorKey: 'barFillCyan' },

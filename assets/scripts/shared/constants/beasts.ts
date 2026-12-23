@@ -61,6 +61,10 @@ export const BEAST_SLOTS: BeastSlotDef[] = [
 
 export const BEAST_MAX_LEVEL = 10;
 
+/** 灵兽饱食度消耗周期：每 10 分钟消耗 1 点 */
+export const BEAST_SATIETY_DRAIN_MS = 10 * 60 * 1000;
+export const BEAST_SATIETY_DRAIN_AMOUNT = 1;
+
 /** 未单独配置喂食效果的水产等物品的兜底：每份增加的饱食度 / 亲密度 */
 export const BEAST_FEED_EFFECT = { satiety: 10, intimacy: 5 };
 

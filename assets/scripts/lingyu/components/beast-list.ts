@@ -12,7 +12,7 @@ import { fs } from '../../shared/constants/game-config';
 import { player, BeastOwnedState } from '../../shared/services/player-state';
 import {
     BEASTS, BEAST_SLOTS, BEAST_MAX_LEVEL, QUALITY_COLOR_KEY, beastById, beastCapOfTier,
-    BeastDef, BeastSlotDef,
+    BeastDef, BeastSlotDef, BEAST_SATIETY_DRAIN_MS, BEAST_SATIETY_DRAIN_AMOUNT,
 } from '../../shared/constants/beasts';
 import { realmTierIndex, realmTierLabel } from '../../shared/constants/realms';
 import { AddLabelFn, ToastFn } from '../types/lingyu-types';
@@ -570,10 +570,12 @@ export class BeastList {
             `品质：${def.quality}`,
             `定位：${def.role}${def.role === '助战' ? (state.deployed ? '（出战中）' : '（休息中）') : ''}`,
             `等级：Lv.${state.level}`,
+            `出战状态：${state.deployed ? '出战中' : '休息中'}`,
             `攻击：${def.attack}${def.role === '助战' ? `（助战伤害 +${def.attack}/次）` : ''}`,
             def.specialty ? null : '灵兽特产：无',
             `亲密度：${Math.round(state.intimacy)}/100`,
             `饱食度：${Math.round(state.satiety)}/100`,
+            `饱食度消耗：-${Math.round(3600000 / BEAST_SATIETY_DRAIN_MS * BEAST_SATIETY_DRAIN_AMOUNT * 100) / 100}/时`,
         ];
         const cardH = 120 + rows.length * 32 + 80;
         const card = new Node('card');
@@ -611,13 +613,34 @@ export class BeastList {
             y -= 32;
         }
 
-        const bw = 200;
+        const bw = 180;
         const bh = 56;
+        const toggle = new Node('toggleDeploy');
+        toggle.layer = Layers.Enum.UI_2D;
+        toggle.addComponent(UITransform).setContentSize(bw, bh);
+        card.addChild(toggle);
+        toggle.setPosition(-104, -cardH / 2 + 48, 0);
+        const tg = toggle.addComponent(Graphics);
+        tg.fillColor = withAlpha(colorOf(state.deployed ? 'chopStop' : 'chopStart'), 255);
+        tg.roundRect(-bw / 2, -bh / 2, bw, bh, 16);
+        tg.fill();
+        tg.lineWidth = 1.5;
+        tg.strokeColor = withAlpha(colorOf('ink'), 40);
+        tg.roundRect(-bw / 2, -bh / 2, bw, bh, 16);
+        tg.stroke();
+        this.host.addLabel(toggle, state.deployed ? '休息' : '出战', 17, colorOf('onAccent'), 0, 0, 0.5, 0.5, true);
+        toggle.on(Node.EventType.TOUCH_END, (e: EventTouch) => {
+            e.propagationStopped = true;
+            player.toggleBeastDeployed(def.id);
+            if (root.isValid) root.destroy();
+            this.refresh(true);
+        });
+
         const close = new Node('close');
         close.layer = Layers.Enum.UI_2D;
         close.addComponent(UITransform).setContentSize(bw, bh);
         card.addChild(close);
-        close.setPosition(0, -cardH / 2 + 48, 0);
+        close.setPosition(104, -cardH / 2 + 48, 0);
         const bg = close.addComponent(Graphics);
         bg.fillColor = withAlpha(colorOf('breakGold'), 255);
         bg.roundRect(-bw / 2, -bh / 2, bw, bh, 16);

@@ -1,5 +1,5 @@
 import {
-    Node, UITransform, Label, Graphics, Sprite, SpriteFrame,
+    Node, UITransform, Label, Graphics, Sprite, SpriteFrame, Mask,
     Layers, resources, Color, Vec3, tween, Tween, EventTouch,
 } from 'cc';
 import { colorOf, withAlpha } from '../../shared/constants/game-colors';
@@ -43,12 +43,31 @@ export class IdleCard {
         parent.addChild(card);
         card.setPosition(0, 0, 0);
 
+        // 圆角裁剪：先建 Graphics 再挂 Mask，Mask 复用这个 Graphics 当 stencil
+        const clip = new Node('idleClip');
+        clip.layer = Layers.Enum.UI_2D;
+        clip.addComponent(UITransform).setContentSize(CARD_W, CARD_H);
+        card.addChild(clip);
+        clip.setPosition(0, -CARD_H / 2, 0);
+        const stencil = clip.addComponent(Graphics);
+        const clipMask = clip.addComponent(Mask);
+        clipMask.type = Mask.Type.GRAPHICS_STENCIL;
+        const drawStencil = () => {
+            if (!clip.isValid || !stencil.isValid) return;
+            stencil.clear();
+            stencil.fillColor = colorOf('onAccent');
+            stencil.roundRect(-CARD_W / 2, -CARD_H / 2, CARD_W, CARD_H, 26);
+            stencil.fill();
+        };
+        drawStencil();
+        setTimeout(drawStencil, 0);
+
         // 打坐背景图（660×400，正好铺满卡片）
         const bg = new Node('idleBg');
         bg.layer = Layers.Enum.UI_2D;
         bg.addComponent(UITransform).setContentSize(CARD_W, CARD_H);
-        card.addChild(bg);
-        bg.setPosition(0, -CARD_H / 2, 0);
+        clip.addChild(bg);
+        bg.setPosition(0, 0, 0);
 
         const bgSp = bg.addComponent(Sprite);
         bgSp.sizeMode = Sprite.SizeMode.CUSTOM;

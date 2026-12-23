@@ -373,7 +373,7 @@ export class BreakPanel extends Component {
         sp.trim = true;
         sp.spriteFrame = null;
         loadPlantFrameByName(art, (frame) => {
-            if (frame && sp.isValid) sp.spriteFrame = frame;
+            if (frame && sp.isValid && this.woodIconKey === art) sp.spriteFrame = frame;
         });
     }
 
@@ -388,7 +388,7 @@ export class BreakPanel extends Component {
         sp.trim = true;
         sp.spriteFrame = null;
         loadBundleFrame(`icons/${def.icon}`, (frame) => {
-            if (frame && sp.isValid) sp.spriteFrame = frame;
+            if (frame && sp.isValid && this.pillIconKey === def.icon) sp.spriteFrame = frame;
         });
     }
 

@@ -5,6 +5,8 @@ import {
 import { LoadingScreen } from './loading-screen';
 import { colorOf } from '../constants/game-colors';
 import { fs } from '../constants/game-config';
+import { player } from '../services/player-state';
+import { REALMS } from '../constants/realms';
 
 const { ccclass } = _decorator;
 
@@ -21,8 +23,8 @@ const SHADOW_H = 20;          // 栏顶部阴影高度
 const ITEMS = [
     { key: 'xianfu', name: '仙府' },
     { key: 'lingyu', name: '灵域' },
-    { key: 'tupo', name: '突破' },
     { key: 'taofa', name: '讨伐' },
+    { key: 'tupo', name: '突破' },
 ];
 
 interface Slot {
@@ -46,10 +48,14 @@ export class BottomBar extends Component {
     private barW = 0;
     private bgG: Graphics = null!;
     private shadowG: Graphics = null!;
+    /** 突破可用的红点提醒 */
+    private breakDot: Node | null = null;
+    private dotTimer = 0;
 
     onLoad() {
         this.build();
         this.applyState();
+        this.refreshBreakDot();
 
         // 有加载页时，等加载完成再出现
         if (this.node.getComponent(LoadingScreen) && this.bar) {
@@ -64,6 +70,20 @@ export class BottomBar extends Component {
 
     private reveal() {
         if (this.bar) this.bar.active = true;
+    }
+
+    update(dt: number) {
+        this.dotTimer += dt;
+        if (this.dotTimer < 0.25) return;
+        this.dotTimer = 0;
+        this.refreshBreakDot();
+    }
+
+    /** 修为满了且不是最高境界时，突破项显示小红点 */
+    private refreshBreakDot() {
+        if (!this.breakDot || !this.breakDot.isValid) return;
+        const canBreak = player.exp >= player.need && player.realmIndex < REALMS.length - 1;
+        if (this.breakDot.active !== canBreak) this.breakDot.active = canBreak;
     }
 
     /** 外部控制压暗（突破页） */
@@ -153,6 +173,24 @@ export class BottomBar extends Component {
 
             const index = i;
             slot.on(Node.EventType.TOUCH_END, () => this.select(index));
+
+            if (item.key === 'tupo') {
+                const dot = new Node('breakDot');
+                dot.layer = Layers.Enum.UI_2D;
+                dot.addComponent(UITransform).setContentSize(16, 16);
+                slot.addChild(dot);
+                dot.setPosition(26, 40, 0);
+                const dg = dot.addComponent(Graphics);
+                dg.fillColor = colorOf('warn');
+                dg.circle(0, 0, 7);
+                dg.fill();
+                dg.lineWidth = 2;
+                dg.strokeColor = colorOf('onAccent');
+                dg.circle(0, 0, 7);
+                dg.stroke();
+                dot.active = false;
+                this.breakDot = dot;
+            }
 
             this.slots.push({ node: slot, icon, label: lb, opacity: op });
         }

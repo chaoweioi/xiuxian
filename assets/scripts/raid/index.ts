@@ -1,1 +1,1 @@
-export { StubPanel } from './components/stub-panel';
+export { RaidPanel } from './components/raid-panel';

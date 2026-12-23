@@ -94,12 +94,12 @@ export class BreakResultView {
         this.addArrow(card, 0, 272);
 
         // ---------------- 第三层：属性 + 赏赐 + 本境界解锁内容
-        const BLOCK_H = 350;
+        const BLOCK_H = 384;
         const block = new Node('statBlock');
         block.layer = Layers.Enum.UI_2D;
         block.addComponent(UITransform).setContentSize(520, BLOCK_H);
         card.addChild(block);
-        block.setPosition(0, -30, 0);
+        block.setPosition(0, -2, 0);
         const bg = block.addComponent(Graphics);
         // 浅灰绿半透明，和米黄主卡片区分开
         bg.fillColor = withAlpha(colorOf('statBg'), 215);
@@ -120,51 +120,68 @@ export class BreakResultView {
         bg.stroke();
 
         // 突破赏赐：数值直接取本次实际入账的 rewardWood / rewardStone
+        const ROW_STEP = 30;
         this.addRewardRow(block, '突破赏赐', res.rewardWood, res.rewardStone, -4);
 
         // 赏赐里的种子：与本次实际加到 player.seeds 的数据同源
         const hasSeeds = !!res.rewardSeeds && res.rewardSeeds.length > 0;
-        if (hasSeeds) this.addSeedRewardRow(block, res.rewardSeeds, -28);
+        if (hasSeeds) this.addSeedRewardRow(block, res.rewardSeeds, -4 - ROW_STEP);
+        const lastRewardY = hasSeeds ? -4 - ROW_STEP : -4;
 
-        const bottomLineY = hasSeeds ? -44 : -24;
+        // 第 5 行：按突破后大境界取本档解锁内容（种植 / 砍伐 / 钓鱼 / 丹方）
+        const targetTier = realmTierIndex(res.levelTo - 1);
+        const groups = realmUnlockGroups(targetTier);
+        const groupsY = lastRewardY - ROW_STEP;
+
+        const bottomLineY = (lastRewardY + groupsY) / 2;
         bg.strokeColor = withAlpha(colorOf('pillText'), 35);
         bg.moveTo(-230, bottomLineY);
         bg.lineTo(230, bottomLineY);
         bg.stroke();
 
-        // 第 5 行：按突破后大境界取本档解锁内容（种植 / 砍伐 / 钓鱼 / 丹方）
-        const targetTier = realmTierIndex(res.levelTo - 1);
-        const groups = realmUnlockGroups(targetTier);
-        const groupsY = hasSeeds ? -62 : -44;
         for (let i = 0; i < groups.length; i += 1) {
-            this.addUnlockRow(block, groups[i], groupsY - i * 26);
+            this.addUnlockRow(block, groups[i], groupsY - i * ROW_STEP);
+        }
+
+        // 修为溢出转结：仅本次突破带出多余修为时显示
+        if (res.carryExp > 0) {
+            const pct = Math.round(res.carryRate * 100);
+            const carryY = groupsY - groups.length * ROW_STEP;
+            addLabel(
+                block,
+                `当前多余 ${res.carryExp} 修为，已按 ${pct}% 自动转结到【${res.carryRealm}】：+${res.carryGained}`,
+                12,
+                colorOf('inkCyan'),
+                0,
+                carryY,
+            );
         }
 
         // ---------------- 第四层：广告翻倍（暂无事件）
         const ad = new Node('adBtn');
         ad.layer = Layers.Enum.UI_2D;
-        ad.addComponent(UITransform).setContentSize(460, 84);
+        ad.addComponent(UITransform).setContentSize(360, 64);
         card.addChild(ad);
         ad.setPosition(0, -276, 0);
         const ag = ad.addComponent(Graphics);
         ag.fillColor = withAlpha(colorOf('inkCyan'), 235);
-        ag.roundRect(-230, -42, 460, 84, 42);
+        ag.roundRect(-180, -32, 360, 64, 32);
         ag.fill();
         // 播放三角，暗示这是激励视频
         const play = new Node('play');
         play.layer = Layers.Enum.UI_2D;
-        play.addComponent(UITransform).setContentSize(30, 30);
+        play.addComponent(UITransform).setContentSize(24, 24);
         ad.addChild(play);
-        play.setPosition(-128, 0, 0);
+        play.setPosition(-112, 0, 0);
         const pg = play.addComponent(Graphics);
         pg.fillColor = colorOf('onAccent');
-        pg.moveTo(-8, 12);
-        pg.lineTo(13, 0);
-        pg.lineTo(-8, -12);
+        pg.moveTo(-6, 10);
+        pg.lineTo(10, 0);
+        pg.lineTo(-6, -10);
         pg.close();
         pg.fill();
 
-        const adText = addLabel(ad, '观看视频，双倍赏赐', 19, colorOf('onAccent'), -108, 0, true);
+        const adText = addLabel(ad, '观看视频，双倍赏赐', 17, colorOf('onAccent'), -92, 0, true);
         adText.node.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
         ad.on(Node.EventType.TOUCH_END, () => this.toast('广告功能暂未开放'));
 
@@ -303,69 +320,84 @@ export class BreakResultView {
         seeds: Array<{ seedId: string; name: string; art: string; count: number }>,
         y: number,
     ) {
-        const label = addLabel(block, '解锁种子：', 13, withAlpha(colorOf('pillText'), 225), -228, y);
+        const label = addLabel(block, '解锁种子：', 15, withAlpha(colorOf('pillText'), 225), -228, y);
         label.node.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
 
         let x = -145;
         for (const seed of seeds) {
             const icon = new Node('rewardSeedIcon');
             icon.layer = Layers.Enum.UI_2D;
-            icon.addComponent(UITransform).setContentSize(18, 18);
+            icon.addComponent(UITransform).setContentSize(30, 30);
             block.addChild(icon);
-            icon.setPosition(x + 9, y, 0);
+            icon.setPosition(x + 15, y, 0);
 
             const sp = icon.addComponent(Sprite);
             sp.sizeMode = Sprite.SizeMode.CUSTOM;
             sp.trim = true;
             loadPlantFrameByName(seed.art, (frame) => {
-                if (frame && sp.isValid) sp.spriteFrame = frame;
+                if (!frame || !sp.isValid) return;
+                sp.spriteFrame = frame;
+                const r = frame.rect;
+                if (r.width <= 0 || r.height <= 0) return;
+                const k = Math.min(30 / r.width, 30 / r.height);
+                icon.getComponent(UITransform)!.setContentSize(r.width * k, r.height * k);
             });
 
             const text = `${seed.name} x${seed.count}`;
-            const name = addLabel(block, text, 12, colorOf('ink'), x + 22, y);
+            const name = addLabel(block, text, 17, colorOf('ink'), x + 36, y, true);
             name.node.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
-            x += 18 + 4 + this.textW(text, fs(12)) + 12;
+            x += 30 + 6 + this.textW(text, fs(17)) + 16;
         }
     }
 
     /** 本境界解锁的一行：分类名 + 若干「图标 + 名称」 */
     private addUnlockRow(block: Node, group: RealmUnlockGroup, y: number) {
-        const label = addLabel(block, group.label, 12, colorOf('inkCyan'), -240, y, true);
+        const label = addLabel(block, `${group.label}：`, 15, withAlpha(colorOf('pillText'), 225), -228, y);
         label.node.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
 
-        let x = -200;
+        let x = -145;
         for (const entry of group.entries) {
             const icon = new Node('unlockIcon');
             icon.layer = Layers.Enum.UI_2D;
-            icon.addComponent(UITransform).setContentSize(18, 18);
+            icon.addComponent(UITransform).setContentSize(30, 30);
             block.addChild(icon);
-            icon.setPosition(x + 9, y, 0);
+            icon.setPosition(x + 15, y, 0);
 
             if (entry.plantArt) {
                 const sp = icon.addComponent(Sprite);
                 sp.sizeMode = Sprite.SizeMode.CUSTOM;
                 sp.trim = true;
                 loadPlantFrameByName(entry.plantArt, (frame) => {
-                    if (frame && sp.isValid) sp.spriteFrame = frame;
+                    if (!frame || !sp.isValid) return;
+                    sp.spriteFrame = frame;
+                    const r = frame.rect;
+                    if (r.width <= 0 || r.height <= 0) return;
+                    const k = Math.min(30 / r.width, 30 / r.height);
+                    icon.getComponent(UITransform)!.setContentSize(r.width * k, r.height * k);
                 });
             } else if (entry.bundleIcon) {
                 const sp = icon.addComponent(Sprite);
                 sp.sizeMode = Sprite.SizeMode.CUSTOM;
                 sp.trim = true;
                 loadBundleFrame(`icons/${entry.bundleIcon}`, (frame) => {
-                    if (frame && sp.isValid) sp.spriteFrame = frame;
+                    if (!frame || !sp.isValid) return;
+                    sp.spriteFrame = frame;
+                    const r = frame.rect;
+                    if (r.width <= 0 || r.height <= 0) return;
+                    const k = Math.min(30 / r.width, 30 / r.height);
+                    icon.getComponent(UITransform)!.setContentSize(r.width * k, r.height * k);
                 });
             } else {
                 // 还没有丹药美术的普通丹方：画一个占位色点
                 const g = icon.addComponent(Graphics);
                 g.fillColor = colorOf(entry.colorKey || 'ink');
-                g.circle(0, 0, 6);
+                g.circle(0, 0, 10);
                 g.fill();
             }
 
-            const name = addLabel(block, entry.name, 11, withAlpha(colorOf('pillText'), 235), x + 22, y);
+            const name = addLabel(block, entry.name, 17, colorOf('ink'), x + 36, y, true);
             name.node.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
-            x += 18 + 4 + this.textW(entry.name, fs(11)) + 10;
+            x += 30 + 6 + this.textW(entry.name, fs(17)) + 16;
         }
     }
 
@@ -379,7 +411,7 @@ export class BreakResultView {
         return w;
     }
 
-    /** 属性一行：左标签，右侧「新数值」+ 绿色 (+增量) */
+    /** 属性一行：左标签，右侧「新数值」+ 绿色 (+提升百分比) */
     private addStatRow(block: Node, label: string, value: number, delta: number, y: number) {
         const l = addLabel(block, label, 15, withAlpha(colorOf('pillText'), 225), -228, y);
         l.node.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
@@ -387,7 +419,9 @@ export class BreakResultView {
         const v = addLabel(block, `${this.numText(value)}`, 19, colorOf('ink'), 40, y, true);
         v.node.getComponent(UITransform)!.setAnchorPoint(1, 0.5);
 
-        const d = addLabel(block, `(+${this.numText(delta)})`, 16, colorOf('upGreen'), 52, y, true);
+        const prev = value - delta;
+        const pct = prev > 0 ? delta / prev * 100 : 0;
+        const d = addLabel(block, `(+${this.numText(pct)}%)`, 16, colorOf('upGreen'), 52, y, true);
         d.node.getComponent(UITransform)!.setAnchorPoint(0, 0.5);
     }
 
@@ -419,7 +453,12 @@ export class BreakResultView {
         if (path === 'wood') {
             sp.trim = true;
             loadPlantFrameByName('青木', (frame) => {
-                if (frame && sp.isValid) sp.spriteFrame = frame;
+                if (!frame || !sp.isValid) return;
+                sp.spriteFrame = frame;
+                const r = frame.rect;
+                if (r.width <= 0 || r.height <= 0) return;
+                const k = Math.min(30 / r.width, 30 / r.height);
+                icon.getComponent(UITransform)!.setContentSize(r.width * k, r.height * k);
             });
         } else {
             resources.load(path, SpriteFrame, (err, f) => {
