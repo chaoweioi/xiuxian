@@ -3,18 +3,22 @@
  *
  * 新版本往数组最前面插一条即可；弹框默认只显示 3 条，超出后窗口内可滚动。
  * 弹框最多取前 30 条（settings-dialog.ts 的 MAX_LOG_ENTRIES），再往前的历史自动不显示。
- * 每行是「版本号 + 一句话」，正文控制在 28 个字以内（超出会被裁掉）。
+ * 每行是「版本号 + 一句话」，正文控制在 50 个字以内（超出会被裁掉）。
  * 版本号与 game-config.ts 的 version 保持同一套编号。
  */
 export interface ChangelogEntry {
     /** 版本号，如 'v0.0.15' */
     version: string;
-    /** 一句话更新内容（≤28 字） */
+    /** 一句话更新内容（≤50 字） */
     text: string;
 }
 
 /** 新 → 旧 */
 export const CHANGELOG: ChangelogEntry[] = [
+    { version: 'v0.0.40', text: '新增讨伐玩法，支持精英讨伐与扫荡' },
+    { version: 'v0.0.39', text: '突破入口移到末位，修为满时显示红点提醒' },
+    { version: 'v0.0.38', text: '灵兽饱食度每十分钟消耗1点' },
+    { version: 'v0.0.37', text: '挂机修为可溢出，突破按比例转结下一境界' },
     { version: 'v0.0.36', text: '灵兽毛产出入包，背包新增灵兽材料分类' },
     { version: 'v0.0.35', text: '喂食支持选择数量，修复输入框与计数体验' },
     { version: 'v0.0.34', text: '万兽栏按境界显示栏位，空栏位可选兽放入' },

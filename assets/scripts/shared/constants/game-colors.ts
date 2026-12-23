@@ -70,6 +70,8 @@ export const COLOR_HEX = {
     beastSpirit: '#BFE6C8',
     beastRare: '#BFE0F2',
     beastImmortal: '#F0D79A',
+    /** 兽魂（讨伐掉落，暂无美术用占位色） */
+    beastSoul: '#5B7FD6',
 };
 
 /** '#RRGGBB' → cc.Color */

@@ -10,12 +10,19 @@ import { breakCostAt, BREAK_SEED_REWARD } from '../constants/tuning';
 import { itemById } from '../constants/items';
 import { RECIPES, recipeOfItem, pillUsable } from '../constants/recipes';
 import { MINES, MineId, mineById, mineCapOfTier } from '../constants/mines';
-import { BEASTS, BEAST_SLOTS, BEAST_MAX_LEVEL, beastById, feedEffectOfItem } from '../constants/beasts';
+import {
+    RAID_ELITE_DAILY_LIMIT, RAID_ELITE_GUARANTEED_DEMON, RAID_ELITE_REWARD_MULT,
+    RaidTargetDef, RaidReward, raidPlayerAttack, raidStaminaCost, raidSweepStaminaCost,
+} from '../constants/raid';
+import {
+    BEASTS, BEAST_SLOTS, BEAST_MAX_LEVEL, beastById, feedEffectOfItem,
+    BEAST_SATIETY_DRAIN_MS, BEAST_SATIETY_DRAIN_AMOUNT,
+} from '../constants/beasts';
 import { buffs } from './buffs';
 
 const SAVE_KEY = 'yijianrudao_player_v1';
 /** 存档结构版本：改动默认背包/田地数据时 +1，读档时做一次性迁移 */
-const SAVE_VERSION = 23;
+const SAVE_VERSION = 25;
 
 /** 一次收获产出的一种物品 */
 export interface HarvestGain {
@@ -68,6 +75,8 @@ export interface BeastOwnedState {
     intimacy: number;
     satiety: number;
     deployed: boolean;
+    /** 上次结算饱食度消耗的基准时间戳 */
+    satietyAt: number;
 }
 
 /** 灵兽特产产出的计时起点 */
@@ -133,6 +142,12 @@ interface SaveData {
     beasts?: Record<string, BeastOwnedState>;
     /** 万兽栏：灵兽 id → 特产产出计时起点 */
     beastProduce?: Record<string, BeastProduceState>;
+    /** 讨伐：已通关妖兽 */
+    raidCleared?: Record<string, boolean>;
+    /** 讨伐：精英次数所属日期 */
+    raidEliteDay?: string;
+    /** 讨伐：今日已用精英次数 */
+    raidEliteCount?: number;
     /** 丹房：正在炼制的丹方名（同时只能炼一种） */
     craftingId?: string | null;
     /** 丹房：这一炉的开炉时间戳（算进度用） */
@@ -183,6 +198,14 @@ export interface BreakResult {
     rewardStone: number;
     /** 突破赏赐里额外赠送的种子（每种作物各 BREAK_SEED_REWARD 颗） */
     rewardSeeds: Array<{ seedId: string; name: string; art: string; count: number }>;
+    /** 突破前超出当前境界所需的修为 */
+    carryExp: number;
+    /** 本次转结使用的比例（0~1） */
+    carryRate: number;
+    /** 实际转结到新境界的修为 */
+    carryGained: number;
+    /** 转结目标境界名 */
+    carryRealm: string;
 }
 
 /**
@@ -256,6 +279,13 @@ class PlayerState {
     beasts: Record<string, BeastOwnedState> = {};
     /** 万兽栏：灵兽 id → 特产产出计时起点 */
     beastProduce: Record<string, BeastProduceState> = {};
+
+    /** 讨伐：已通关的妖兽 id → true */
+    raidCleared: Record<string, boolean> = {};
+    /** 讨伐：精英次数所属日期（YYYY-M-D） */
+    raidEliteDay = '';
+    /** 讨伐：今日已用精英次数 */
+    raidEliteCount = 0;
 
     /** 丹房：正在炼制的丹方名（null = 没在炼；同时只允许一种） */
     craftingId: string | null = null;
@@ -523,11 +553,14 @@ class PlayerState {
                 ? raw.intimacy : def.baseIntimacy;
             const satiety = raw && typeof raw.satiety === 'number'
                 ? raw.satiety : def.baseSatiety;
+            const satietyAt = raw && typeof raw.satietyAt === 'number'
+                ? raw.satietyAt : Date.now();
             next[def.id] = {
                 level: Math.max(1, Math.min(BEAST_MAX_LEVEL, level)),
                 intimacy: Math.max(0, Math.min(100, intimacy)),
                 satiety: Math.max(0, Math.min(100, satiety)),
                 deployed: !!(raw && raw.deployed),
+                satietyAt,
             };
         }
         this.beasts = next;
@@ -545,10 +578,26 @@ class PlayerState {
         this.beastProduce = nextProduce;
     }
 
-    /** 结算灵兽特产：已放入栏位的产出型灵兽按 perHour 累计入包 */
+    /** 结算灵兽：饱食度按时间消耗（所有灵兽），已放入栏位的产出型灵兽按 perHour 累计入包 */
     settleBeasts() {
         const now = Date.now();
         for (const def of BEASTS) {
+            const st = this.beasts[def.id];
+            if (st) {
+                const at = typeof st.satietyAt === 'number' ? st.satietyAt : now;
+                if (st.satietyAt !== at) {
+                    st.satietyAt = at;
+                    this.markDirty();
+                }
+                const ticks = Math.floor((now - at) / BEAST_SATIETY_DRAIN_MS);
+                if (ticks > 0) {
+                    st.satiety = Math.max(0, st.satiety - ticks * BEAST_SATIETY_DRAIN_AMOUNT);
+                    // 即使饱食度已为 0 也推进基准，避免喂食后把空栏期间一次性扣光
+                    st.satietyAt = at + ticks * BEAST_SATIETY_DRAIN_MS;
+                    this.markDirty();
+                }
+            }
+
             const sp = def.specialty;
             if (!sp || sp.perHour <= 0) continue;
             if (this.beastSlots.indexOf(def.id) < 0) continue;
@@ -618,6 +667,124 @@ class PlayerState {
         st.deployed = !st.deployed;
         this.save();
         return st.deployed;
+    }
+
+    // ---------------------------------------------------------------- 讨伐
+
+    /** 跨天重置精英讨伐次数 */
+    private ensureRaidDaily() {
+        const key = this.todayKey();
+        if (this.raidEliteDay === key) return;
+        this.raidEliteDay = key;
+        this.raidEliteCount = 0;
+        this.save();
+    }
+
+    /** 玩家基础攻击：按大境界查表，含讨伐伤害增益（淬体丹等） */
+    raidPlayerAttack(): number {
+        const base = raidPlayerAttack(realmTierIndex(this.realmIndex));
+        return Math.round(base * buffs.multOf('raidDamage'));
+    }
+
+    /** 出战灵兽攻击之和（万兽栏 deployed 的灵兽） */
+    raidBeastAttack(): number {
+        let total = 0;
+        for (const def of BEASTS) {
+            const st = this.beasts[def.id];
+            if (st && st.deployed) total += def.attack;
+        }
+        return total;
+    }
+
+    /** 是否有已出战的灵兽 */
+    hasDeployedBeast(): boolean {
+        for (const def of BEASTS) {
+            const st = this.beasts[def.id];
+            if (st && st.deployed) return true;
+        }
+        return false;
+    }
+
+    /** 第一只已出战的灵兽 id（战斗面板取头像用） */
+    deployedBeastId(): string | null {
+        for (const def of BEASTS) {
+            const st = this.beasts[def.id];
+            if (st && st.deployed) return def.id;
+        }
+        return null;
+    }
+
+    raidTotalAttack(): number {
+        return this.raidPlayerAttack() + this.raidBeastAttack();
+    }
+
+    raidTargetUnlocked(target: RaidTargetDef): boolean {
+        return realmTierIndex(this.realmIndex) >= target.tier;
+    }
+
+    raidTargetCleared(targetId: string): boolean {
+        return this.raidCleared[targetId] === true;
+    }
+
+    /** 今日剩余精英讨伐次数 */
+    raidEliteLeft(): number {
+        this.ensureRaidDaily();
+        return Math.max(0, RAID_ELITE_DAILY_LIMIT - this.raidEliteCount);
+    }
+
+    /** 高出一个大境界后可扫荡低档妖兽 */
+    raidCanSweep(target: RaidTargetDef): boolean {
+        return this.raidTargetUnlocked(target)
+            && realmTierIndex(this.realmIndex) >= target.tier + 1;
+    }
+
+    /** 开始讨伐：校验解锁 / 灵力 / 精英次数，并扣除 */
+    raidBegin(target: RaidTargetDef, elite: boolean): 'ok' | 'locked' | 'stamina' | 'elite-limit' {
+        if (!this.raidTargetUnlocked(target)) return 'locked';
+        this.ensureRaidDaily();
+        if (elite && this.raidEliteCount >= RAID_ELITE_DAILY_LIMIT) return 'elite-limit';
+        const cost = raidStaminaCost(target, elite);
+        if (!this.canSpendStamina(cost)) return 'stamina';
+        if (!this.spendStamina(cost)) return 'stamina';
+        if (elite) {
+            this.raidEliteCount += 1;
+            this.save();
+        }
+        return 'ok';
+    }
+
+    private rollRewardRange(range: { min: number; max: number }): number {
+        const min = Math.max(0, Math.floor(range.min));
+        const max = Math.max(min, Math.floor(range.max));
+        return min + Math.floor(Math.random() * (max - min + 1));
+    }
+
+    /** 结算讨伐奖励并入账（精英奖励翻倍 + 额外保底妖丹），标记已通关 */
+    raidSettle(target: RaidTargetDef, elite: boolean): RaidReward {
+        const mult = elite ? RAID_ELITE_REWARD_MULT : 1;
+        const reward: RaidReward = {
+            demonCore: this.rollRewardRange(target.rewards.demonCore) * mult
+                + (elite ? RAID_ELITE_GUARANTEED_DEMON : 0),
+            fur: this.rollRewardRange(target.rewards.fur) * mult,
+            soul: this.rollRewardRange(target.rewards.soul) * mult,
+            stone: this.rollRewardRange(target.rewards.stone) * mult,
+        };
+        this.addItem('demonCore', reward.demonCore);
+        this.addItem('lingshou_mao', reward.fur);
+        this.addItem('shouhun', reward.soul);
+        this.stone += reward.stone;
+        this.raidCleared[target.id] = true;
+        this.save();
+        return reward;
+    }
+
+    /** 扫荡：消耗普通档灵力，立刻结算普通奖励并标记通关 */
+    raidSweep(target: RaidTargetDef): { ok: boolean; reward?: RaidReward; reason?: 'locked' | 'unavailable' | 'stamina' } {
+        if (!this.raidTargetUnlocked(target)) return { ok: false, reason: 'locked' };
+        if (!this.raidCanSweep(target)) return { ok: false, reason: 'unavailable' };
+        const cost = raidSweepStaminaCost(target);
+        if (!this.canSpendStamina(cost) || !this.spendStamina(cost)) return { ok: false, reason: 'stamina' };
+        return { ok: true, reward: this.raidSettle(target, false) };
     }
 
     /** 当前灵力（取整，给 UI） */
@@ -750,8 +917,13 @@ class PlayerState {
         return this.elapsedSec() * this.cultivateSpeed() * buffs.multOf('expGain') + this.expCarry;
     }
 
+    /** 超出当前境界所需的修为（突破时按比例转结到下一境界） */
+    overflowExp(): number {
+        return Math.max(0, this.exp - this.need);
+    }
+
     pendingExp(): number {
-        return Math.min(Math.floor(this.pendingExpRaw()), this.expRoom());
+        return Math.floor(this.pendingExpRaw());
     }
 
     pendingStone(): number {
@@ -759,12 +931,11 @@ class PlayerState {
     }
 
     collect(): { exp: number; stone: number } {
-        const room = this.expRoom();
         const rawE = this.pendingExpRaw();
         const rawS = this.rawStone();
 
-        // 修为满了就不再累积，只收灵石
-        const exp = Math.min(Math.floor(rawE), room);
+        // 修为不再按当前境界截断：超出部分先存着，突破时按配置比例转结
+        const exp = Math.floor(rawE);
         const stone = Math.floor(rawS);
         if (exp <= 0 && stone <= 0) return { exp: 0, stone: 0 };
 
@@ -772,7 +943,7 @@ class PlayerState {
         this.stone += stone;
         // 任务「打坐」计数 = 真正收到的挂机修为
         this.meditateExp += exp;
-        this.expCarry = room > 0 ? rawE - exp : 0;
+        this.expCarry = rawE - exp;
         this.stoneCarry = rawS - stone;
         this.idleStart = Date.now();
         this.save();
@@ -1617,6 +1788,10 @@ class PlayerState {
         const levelFrom = this.realmIndex + 1;
         const idleFrom = this.idleExpRate();
         const reward = this.breakReward();
+        // 超出当前境界的修为按本境界配置的比例转结到下一境界
+        const carryExp = Math.max(0, this.exp - this.need);
+        const carryRate = from.carryRate;
+        const carryGained = Math.floor(carryExp * carryRate);
 
         if (!this.noCost) {
             this.removeItem(woodId, wood);
@@ -1624,7 +1799,7 @@ class PlayerState {
             if (pill) this.removeItem(pill.def.id, pill.need);
         }
         this.realmIndex += 1;
-        this.exp = 0;
+        this.exp = carryGained;
         this.expCarry = 0;
         this.idleStart = Date.now();
         // 新境界灵力上限可能更高，旧的当前值保持不动，只夹到新上限
@@ -1665,6 +1840,10 @@ class PlayerState {
             rewardWood: reward.wood,
             rewardStone: reward.stone,
             rewardSeeds,
+            carryExp,
+            carryRate,
+            carryGained,
+            carryRealm: to.name,
         };
 
         // 调试模式：结算数据已经拿到，立刻退回「三层可突破」，方便反复测试
@@ -1759,6 +1938,9 @@ class PlayerState {
             beastSlots: this.beastSlots.slice(),
             beasts: this.serializeBeasts(),
             beastProduce: this.serializeBeastProduce(),
+            raidCleared: { ...this.raidCleared },
+            raidEliteDay: this.raidEliteDay,
+            raidEliteCount: this.raidEliteCount,
             craftingId: this.craftingId,
             craftingStartAt: this.craftingStartAt,
             craftingCost: this.craftingCost.map((c) => ({ id: c.id, count: c.count })),
@@ -1890,9 +2072,18 @@ class PlayerState {
                     if (v && typeof v.since === 'number') this.beastProduce[def.id] = { since: v.since };
                 }
             }
+            // v25：讨伐页上线（通关记录 + 每日精英次数）；旧档默认无通关、次数按今日重新计
+            this.raidCleared = {};
+            if (d.raidCleared && typeof d.raidCleared === 'object') {
+                for (const k of Object.keys(d.raidCleared)) {
+                    if (d.raidCleared[k] === true) this.raidCleared[k] = true;
+                }
+            }
+            if (typeof d.raidEliteDay === 'string') this.raidEliteDay = d.raidEliteDay;
+            this.raidEliteCount = typeof d.raidEliteCount === 'number' && d.raidEliteCount > 0
+                ? Math.floor(d.raidEliteCount) : 0;
             // v22：临时成长数值重置为新默认（收下时亲密度 0、饱食度 20）
-            this.beasts = {};
-            if (typeof d.ver === 'number' && d.ver >= 22 && d.beasts && typeof d.beasts === 'object') {
+            this.beasts = {};            if (typeof d.ver === 'number' && d.ver >= 22 && d.beasts && typeof d.beasts === 'object') {
                 for (const def of BEASTS) {
                     const v = d.beasts[def.id];
                     if (v && typeof v === 'object') {
@@ -1901,6 +2092,7 @@ class PlayerState {
                             intimacy: typeof v.intimacy === 'number' ? v.intimacy : def.baseIntimacy,
                             satiety: typeof v.satiety === 'number' ? v.satiety : def.baseSatiety,
                             deployed: v.deployed === true,
+                            satietyAt: typeof v.satietyAt === 'number' ? v.satietyAt : Date.now(),
                         };
                     }
                 }
@@ -2097,8 +2289,6 @@ class PlayerState {
      * 砍伐/垂钓会「提示成功但状态没变」。
      */
     private finalizeSaveState() {
-        // 修为不超过当前境界的突破上限（旧存档可能带着超出的数值）
-        this.exp = Math.min(this.exp, this.need);
         this.stamina = Math.min(this.stamina, this.staminaMax);
 
         this.ensureTrailingLockedField();

@@ -1,4 +1,4 @@
-import { Node, UITransform, Label, Graphics, Sprite, SpriteFrame, Layers, resources, Color, tween, UIOpacity } from 'cc';
+import { Node, UITransform, Label, Graphics, Sprite, SpriteFrame, Mask, Layers, resources, Color, tween, UIOpacity } from 'cc';
 import { colorOf, withAlpha } from '../../shared/constants/game-colors';
 import { player } from '../../shared/services/player-state';
 import { CARD_W, CARD_H, CARD2_H, CARD_GAP, BAR_W, BAR_H_BIG } from '../constants/xianfu-layout';
@@ -25,12 +25,31 @@ export class SpiritCard {
         parent.addChild(card);
         card.setPosition(0, -(CARD_H + CARD_GAP), 0);
 
-        // 灵力背景图（660×190，正好铺满卡片，四角已切圆角）
+        // 圆角裁剪：先建 Graphics 再挂 Mask，Mask 复用这个 Graphics 当 stencil
+        const clip = new Node('stamClip');
+        clip.layer = Layers.Enum.UI_2D;
+        clip.addComponent(UITransform).setContentSize(CARD_W, CARD2_H);
+        card.addChild(clip);
+        clip.setPosition(0, -CARD2_H / 2, 0);
+        const stencil = clip.addComponent(Graphics);
+        const clipMask = clip.addComponent(Mask);
+        clipMask.type = Mask.Type.GRAPHICS_STENCIL;
+        const drawStencil = () => {
+            if (!clip.isValid || !stencil.isValid) return;
+            stencil.clear();
+            stencil.fillColor = colorOf('onAccent');
+            stencil.roundRect(-CARD_W / 2, -CARD2_H / 2, CARD_W, CARD2_H, 26);
+            stencil.fill();
+        };
+        drawStencil();
+        setTimeout(drawStencil, 0);
+
+        // 灵力背景图（660×190，正好铺满卡片）
         const bg = new Node('stamBg');
         bg.layer = Layers.Enum.UI_2D;
         bg.addComponent(UITransform).setContentSize(CARD_W, CARD2_H);
-        card.addChild(bg);
-        bg.setPosition(0, -CARD2_H / 2, 0);
+        clip.addChild(bg);
+        bg.setPosition(0, 0, 0);
 
         const bgSp = bg.addComponent(Sprite);
         bgSp.sizeMode = Sprite.SizeMode.CUSTOM;

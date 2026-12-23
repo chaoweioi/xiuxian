@@ -16,6 +16,8 @@ export interface RealmDef {
     cultivateSpeed: number;
     /** 挂机灵石基础产出：每小时多少灵石 */
     stonePerHour: number;
+    /** 突破后多余修为转结到下一境界的比例（0~1） */
+    carryRate: number;
 }
 
 interface RealmTier {
@@ -33,17 +35,20 @@ interface RealmTier {
     cultivateSpeed: number[];
     /** 挂机灵石基础产出 / 小时（同大境界共用） */
     stonePerHour: number;
+    /** 突破后多余修为转结到下一境界的比例（0~1），每个小境界一项 */
+    carryRate: number[];
 }
 
 const TIERS: RealmTier[] = [
-    {
+{
     tier: '炼气',
     names: ['炼气一层','炼气二层','炼气三层','炼气四层','炼气五层','炼气六层','炼气七层','炼气八层','炼气九层','炼气十层'],
-    need:          [50, 61, 74, 91, 111, 135, 165, 201, 246, 300],
+    need:          [10, 15, 22, 32, 46, 66, 94, 134, 190, 300],
     stamina:       [50, 70, 95, 130, 175, 230, 300, 380, 480, 600],
     recovery:      [0.050, 0.063, 0.078, 0.095, 0.115, 0.138, 0.163, 0.191, 0.222, 0.255],
-    cultivateSpeed:[0.417, 0.127, 0.0411, 0.01264, 0.00771, 0.00625, 0.00573, 0.00558, 0.00488, 0.00305],
+    cultivateSpeed:[0.00100, 0.00115, 0.00133, 0.00153, 0.00176, 0.00203, 0.00233, 0.00268, 0.00309, 0.00400],
     stonePerHour: 10,
+    carryRate: [0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6],
 },
 {
     tier: '筑基',
@@ -53,6 +58,7 @@ const TIERS: RealmTier[] = [
     recovery:      [0.290, 0.325, 0.360, 0.395],
     cultivateSpeed:[0.00424, 0.00476, 0.00535, 0.00601],   // 每层 1.0 天
     stonePerHour: 10,
+    carryRate: [0.5, 0.5, 0.5, 0.5],
 },
 {
     tier: '金丹',
@@ -62,6 +68,7 @@ const TIERS: RealmTier[] = [
     recovery:      [0.430, 0.465, 0.500, 0.535],
     cultivateSpeed:[0.00722, 0.00814, 0.00918, 0.01035],   // 每层 1.3 天
     stonePerHour: 10,
+    carryRate: [0.45, 0.45, 0.45, 0.45],
 },
 {
     tier: '元婴',
@@ -71,6 +78,7 @@ const TIERS: RealmTier[] = [
     recovery:      [0.570, 0.600, 0.630, 0.660],
     cultivateSpeed:[0.01224, 0.01382, 0.01559, 0.01760],   // 每层 1.7 天
     stonePerHour: 10,
+    carryRate: [0.40, 0.40, 0.40, 0.40],
 },
 {
     tier: '化神',
@@ -80,6 +88,7 @@ const TIERS: RealmTier[] = [
     recovery:      [0.690, 0.715, 0.740, 0.765],
     cultivateSpeed:[0.02096, 0.02353, 0.02641, 0.02965],   // 每层 2.2 天
     stonePerHour: 10,
+    carryRate: [0.35, 0.35, 0.35, 0.35],
 },
 {
     tier: '炼虚',
@@ -89,6 +98,7 @@ const TIERS: RealmTier[] = [
     recovery:      [0.790, 0.810, 0.830, 0.850],
     cultivateSpeed:[0.03649, 0.04095, 0.04597, 0.05160],   // 每层 2.8 天
     stonePerHour: 10,
+    carryRate: [0.3, 0.3, 0.3, 0.3],
 },
 {
     tier: '合体',
@@ -98,6 +108,7 @@ const TIERS: RealmTier[] = [
     recovery:      [0.870, 0.885, 0.900, 0.915],
     cultivateSpeed:[0.06286, 0.07051, 0.07914, 0.08882],   // 每层 3.6 天
     stonePerHour: 10,
+    carryRate: [0.2, 0.2, 0.2, 0.2],
 },
 {
     tier: '大乘',
@@ -107,6 +118,7 @@ const TIERS: RealmTier[] = [
     recovery:      [0.930, 0.940, 0.950, 0.960],
     cultivateSpeed:[0.10901, 0.12232, 0.13725, 0.15400],   // 每层 4.6 天
     stonePerHour: 10,
+    carryRate: [0.15, 0.15, 0.15, 0.15],
 },
 {
     tier: '渡劫',
@@ -116,6 +128,7 @@ const TIERS: RealmTier[] = [
     recovery:      [0.970, 0.978, 0.986, 0.994, 1.002],
     cultivateSpeed:[0.19153, 0.21492, 0.24117, 0.27058, 0.30360],   // 每层 5.8 天
     stonePerHour: 10,
+    carryRate: [0.14, 0.14, 0.14, 0.14, 0.14],
 },
 {
     tier: '仙界',
@@ -125,6 +138,7 @@ const TIERS: RealmTier[] = [
     recovery:      [1.010, 1.017, 1.023, 1.029, 1.034, 1.038, 1.042],
     cultivateSpeed:[0.40578, 0.47750, 0.56201, 0.66154, 0.77884, 0.91686, 1.07925],   // 每层 7.4 天
     stonePerHour: 10,
+    carryRate: [0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14],
 },
 {
     tier: '圣境',
@@ -134,6 +148,7 @@ const TIERS: RealmTier[] = [
     recovery:      [1.046, 1.050, 1.054, 1.058, 1.062],
     cultivateSpeed:[1.27051, 1.50000, 1.77000, 2.09000, 4.58000],
     stonePerHour: 10,
+    carryRate: [0.1, 0.1, 0.1, 0.1, 0],
 },
 ];
 
@@ -155,6 +170,7 @@ for (let ti = 0; ti < TIERS.length; ti += 1) {
             recovery: t.recovery[i],
             cultivateSpeed: t.cultivateSpeed[i],
             stonePerHour: t.stonePerHour,
+            carryRate: t.carryRate[i],
         });
         REALM_SUB.push(i + 1);
         REALM_TIER.push(ti);

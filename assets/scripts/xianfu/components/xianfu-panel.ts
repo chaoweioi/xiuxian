@@ -301,6 +301,6 @@ export class XianfuPanel extends Component {
     private refreshIdleNumbers() {
         this.idleNumTimer = 0;
         if (!this.idle) return;
-        this.idle.refresh(player.pendingExp(), player.pendingStone(), player.isFull());
+        this.idle.refresh(player.pendingExp() + player.overflowExp(), player.pendingStone(), player.isFull());
     }
 }

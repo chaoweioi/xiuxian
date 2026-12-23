@@ -235,7 +235,8 @@ export function buildBreakView(panel: BreakPanel) {
     panel.costPillRoot = pillRoot;
 
     // 第三颗是破境丹：图标随当前境界变（筑基丹/结金丹…），由 break-panel 在刷新时填
-    const PILL_ICONS = ['青木', '灵石', ''];
+    // 第一颗木材图标由 break-panel 按当前境界动态加载，不在这里预加载固定图
+    const PILL_ICONS = ['', '灵石', ''];
     for (let i = 0; i < 3; i += 1) {
         const pill = new Node('pill' + i);
         pill.layer = Layers.Enum.UI_2D;
