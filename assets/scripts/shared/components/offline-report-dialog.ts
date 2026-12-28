@@ -54,6 +54,8 @@ const ROW_H = 30;
 interface IconSpec {
     itemId?: string;
     plantArt?: string;
+    /** resources/icon 下的图标名（如 修为 / 灵石） */
+    resource?: string;
     fallbackName?: string;
 }
 
@@ -95,6 +97,10 @@ function addIcon(parent: Node, icon: IconSpec, x: number, y: number) {
     }
     if (icon.plantArt) {
         addSpriteIcon(parent, x, y, { plantArt: icon.plantArt });
+        return;
+    }
+    if (icon.resource) {
+        addSpriteIcon(parent, x, y, { resource: icon.resource });
         return;
     }
     addDotIcon(parent, x, y, icon.fallbackName || '', 'navLabel');
@@ -226,6 +232,18 @@ export function showOfflineReport(page: Node, report: OfflineReport) {
     const fontPx = fs(13);
 
     const lines: DialogLine[] = [];
+    const idleChips: Chip[] = [];
+    if (report.idleExp > 0) {
+        idleChips.push({ icon: { resource: '修为' }, text: `修为 ×${report.idleExp}` });
+    }
+    if (report.idleStone > 0) {
+        idleChips.push({ icon: { resource: '灵石' }, text: `灵石 ×${report.idleStone}` });
+    }
+    if (idleChips.length > 0) {
+        lines.push({ kind: 'heading', h: 28, text: '挂机 · 待收取' });
+        lines.push(flowLine(idleChips, contentW, fontPx));
+        lines.push({ kind: 'gap', h: 12 });
+    }
     if (report.plant.length > 0) {
         lines.push({ kind: 'heading', h: 28, text: '百草园 · 自动收获' });
         lines.push(flowLine(gainChips(report.plant), contentW, fontPx));

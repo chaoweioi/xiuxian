@@ -347,6 +347,10 @@ export class BeastList {
     /** 已放入灵兽：信息区 + 成长条 + 主副按钮 */
     private buildOccupiedCard(card: Node, slotIndex: number, def: BeastDef, state: BeastOwnedState) {
         this.addBeastIcon(card, def, 255);
+        if (state.deployed) {
+            this.host.addLabel(card, '正在助战', 13, colorOf('chopStart'),
+                ICON_X, ICON_Y - ICON / 2 - 16, 0.5, 0.5, true);
+        }
 
         // 第一行：名称 + 品质胶囊
         const title = this.host.addLabel(card, def.name, 20, colorOf('ink'), MID_X, TITLE_Y, 0, 0.5, true);

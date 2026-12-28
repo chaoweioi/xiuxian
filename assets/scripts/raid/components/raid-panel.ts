@@ -1,16 +1,19 @@
 /**
  * 讨伐页：妖兽竖向滚动列表（卡片内含普通/精英切换）+ 底部背包/灵力条 + 开始讨伐 / 扫荡
+ *
+ * 卡片只在首次进入时建一次，之后切页/状态变化只做原地字段与颜色刷新，避免整表销毁重建造成卡顿。
  */
 import {
     _decorator, Color, Component, EventTouch, Graphics, Label, Layers, Mask, Node, ScrollView,
-    UITransform, Vec3, tween, view,
+    Sprite, UIOpacity, UITransform, tween, view,
 } from 'cc';
 import { colorOf, withAlpha } from '../../shared/constants/game-colors';
 import {
     RAID_ELITE_DAILY_LIMIT as ELITE_LIMIT, RAID_ELITE_REWARD_MULT, RAID_QUALITY_COLOR_KEY,
     RAID_TARGETS, RaidTargetDef,
 } from '../../shared/constants/raid';
-import { realmTierLabel } from '../../shared/constants/realms';
+import { realmTierLabel, realmAt } from '../../shared/constants/realms';
+import { beastById } from '../../shared/constants/beasts';
 import { BAG_BTN_W, STAM_GAP, STAM_H } from '../../lingyu/constants/lingyu-layout';
 import { StaminaBar } from '../../lingyu/components/stamina-bar';
 import { showBagPanel } from '../../lingyu/components/bag-panel';
@@ -23,6 +26,37 @@ const { ccclass } = _decorator;
 
 const CARD_H = 196;
 const CARD_GAP = 14;
+const ICON_SIZE = 84;
+
+interface DiffPillRef {
+    node: Node;
+    g: Graphics;
+    label: Label;
+    w: number;
+    h: number;
+}
+
+interface RaidCardRef {
+    target: RaidTargetDef;
+    node: Node;
+    bgG: Graphics;
+    iconPlaceholder: Node;
+    iconG: Graphics;
+    iconLabel: Label;
+    iconSprite: Node;
+    iconOpacity: UIOpacity;
+    nameLabel: Label;
+    tagLabel: Label;
+    statusG: Graphics;
+    statusLabel: Label;
+    dropRoot: Node;
+    dropSig: string;
+    normalPill: DiffPillRef;
+    elitePill: DiffPillRef;
+    btnStart: Node;
+    btnSweep: Node;
+    btnLocked: Node;
+}
 
 @ccclass('RaidPanel')
 export class RaidPanel extends Component {
@@ -31,6 +65,7 @@ export class RaidPanel extends Component {
     private contentTop = 0;
     private contentBottom = 0;
     private contentH = 0;
+    private listTop = 0;
     private panelH = 0;
     private listFullH = 0;
     private listShrinkH = 0;
@@ -41,6 +76,8 @@ export class RaidPanel extends Component {
     private stamina: StaminaBar | null = null;
     private offStamina: (() => void) | null = null;
     private battle: RaidBattle | null = null;
+    private beastBarLabel: Label | null = null;
+    private cards: RaidCardRef[] = [];
     /** 每张讨伐卡片独立选择的难度：targetId → 是否精英 */
     private cardElite: Record<string, boolean> = {};
     private inBattle = false;
@@ -55,10 +92,12 @@ export class RaidPanel extends Component {
 
     onLoad() {
         this.build();
+        this.buildBeastBar();
         this.buildStaminaBar();
         this.buildBagButton();
         this.refreshStamina();
-        this.rebuildList(true);
+        this.refreshBeastBar();
+        this.buildCards();
 
         this.battle = new RaidBattle({
             page: this.node,
@@ -66,15 +105,11 @@ export class RaidPanel extends Component {
             contentBottom: this.contentBottom,
             panelH: this.panelH,
             toast: (text) => raidToast(this.node, text),
-            onSettled: () => this.rebuildList(true),
+            onSettled: () => this.syncAllCards(),
             onClosed: () => {
                 this.inBattle = false;
-                this.rebuildList(true);
-                this.animateListHeight(this.listH, this.listFullH, false);
-            },
-            onBeastLink: () => {
-                const canvas = this.node.parent;
-                if (canvas) canvas.emit('task-goto', 'beast');
+                this.syncAllCards();
+                this.animateListHeight(this.listH, this.listFullH);
             },
         });
 
@@ -87,7 +122,8 @@ export class RaidPanel extends Component {
 
     onEnable() {
         this.refreshStamina();
-        this.rebuildList(true);
+        this.refreshBeastBar();
+        this.syncAllCards();
     }
 
     update(dt: number) {
@@ -96,6 +132,7 @@ export class RaidPanel extends Component {
         if (this.headerTimer >= 0.25) {
             this.headerTimer = 0;
             this.refreshStamina();
+            this.refreshBeastBar();
             if (!this.inBattle) this.refreshListIfChanged();
         }
     }
@@ -110,9 +147,10 @@ export class RaidPanel extends Component {
         this.contentTop = H / 2 - 228;
         this.contentBottom = this.stamY + STAM_H / 2 + 12;
         this.contentH = this.contentTop - this.contentBottom;
-        this.panelH = Math.round(this.contentH * 0.5);
-        this.listFullH = this.contentH;
-        this.listShrinkH = Math.max(140, this.contentH - this.panelH - 8);
+        this.listTop = this.contentTop - 44;
+        this.panelH = Math.round(this.contentH * 0.56);
+        this.listFullH = this.listTop - this.contentBottom;
+        this.listShrinkH = Math.max(140, this.listTop - this.contentBottom - this.panelH - 8);
         this.listH = this.listFullH;
 
         // 滚动列表
@@ -141,6 +179,38 @@ export class RaidPanel extends Component {
         sv.inertia = true;
         sv.bounceDuration = 0.25;
         this.scrollView = sv;
+    }
+
+    private buildBeastBar() {
+        const barW = this.viewW - 20;
+        const bar = new Node('raidBeastBar');
+        bar.layer = Layers.Enum.UI_2D;
+        bar.addComponent(UITransform).setContentSize(barW, 38);
+        this.node.addChild(bar);
+        bar.setPosition(0, this.contentTop - 20, 0);
+        const g = bar.addComponent(Graphics);
+        g.fillColor = withAlpha(colorOf('cardBg'), 210);
+        g.roundRect(-barW / 2, -19, barW, 38, 14);
+        g.fill();
+        g.lineWidth = 1.5;
+        g.strokeColor = withAlpha(colorOf('ink'), 28);
+        g.roundRect(-barW / 2, -19, barW, 38, 14);
+        g.stroke();
+        this.beastBarLabel = raidLabel(bar, '出战灵兽：未设置', 14, withAlpha(colorOf('ink'), 220),
+            -barW / 2 + 14, 0, 0, 0.5, true);
+        raidButton(bar, '更换', 64, 28, withAlpha(colorOf('navBg'), 255), colorOf('inkCyan'),
+            barW / 2 - 46, 0, () => {
+                const canvas = this.node.parent;
+                if (canvas) canvas.emit('task-goto', 'beast');
+            }, 14, 12);
+    }
+
+    private refreshBeastBar() {
+        if (!this.beastBarLabel) return;
+        const id = player.deployedBeastId();
+        const def = id ? beastById(id) : null;
+        const text = `出战灵兽：${def ? def.name : '未设置'}`;
+        if (this.beastBarLabel.string !== text) this.beastBarLabel.string = text;
     }
 
     private buildStaminaBar() {
@@ -191,11 +261,11 @@ export class RaidPanel extends Component {
         this.listH = h;
         if (!this.listRoot) return;
         this.listRoot.getComponent(UITransform)!.setContentSize(this.viewW, h);
-        this.listRoot.setPosition(0, this.contentTop - h / 2, 0);
+        this.listRoot.setPosition(0, this.listTop - h / 2, 0);
         if (this.listContent) this.listContent.setPosition(0, h / 2, 0);
     }
 
-    private animateListHeight(from: number, to: number, refreshAfter = false) {
+    private animateListHeight(from: number, to: number) {
         if (this.listAnimating) return;
         this.listAnimating = true;
         const state = { h: from };
@@ -208,7 +278,6 @@ export class RaidPanel extends Component {
             .call(() => {
                 this.listAnimating = false;
                 this.applyListHeight(to);
-                if (refreshAfter) this.rebuildList(true);
             })
             .start();
     }
@@ -222,120 +291,238 @@ export class RaidPanel extends Component {
     private setElite(targetId: string, v: boolean) {
         if (this.inBattle || this.isElite(targetId) === v) return;
         this.cardElite[targetId] = v;
-        this.rebuildList(true);
+        const i = RAID_TARGETS.findIndex((t) => t.id === targetId);
+        if (i >= 0) this.syncCard(i);
     }
 
     // ---------------------------------------------------------------- 列表
 
-    private listSignature(): string {
-        return JSON.stringify({
-            tier: player.realmIndex,
-            cleared: player.raidCleared,
-            diff: this.cardElite,
-            eliteLeft: player.raidEliteLeft(),
-            atk: player.raidTotalAttack(),
-        });
+    private stateKey(): string {
+        let cleared = '';
+        let diff = '';
+        for (const t of RAID_TARGETS) {
+            cleared += player.raidTargetCleared(t.id) ? '1' : '0';
+            diff += this.isElite(t.id) ? '1' : '0';
+        }
+        return `${player.realmIndex}|${player.raidEliteLeft()}|${cleared}|${diff}`;
     }
 
     private refreshListIfChanged() {
-        if (this.listAnimating) return;
-        const sig = this.listSignature();
-        if (sig !== this.listSig) this.rebuildList(true);
+        if (this.listAnimating || this.cards.length === 0) return;
+        const sig = this.stateKey();
+        if (sig !== this.listSig) this.syncAllCards();
     }
 
-    private rebuildList(force = false) {
+    private buildCards() {
         if (!this.listContent) return;
-        const sig = this.listSignature();
-        if (!force && sig === this.listSig) return;
-        this.listSig = sig;
-
-        for (const c of this.listContent.children.slice()) c.destroy();
         const n = RAID_TARGETS.length;
         const contentH = n * CARD_H + Math.max(0, n - 1) * CARD_GAP + 8;
         this.listContent.getComponent(UITransform)!.setContentSize(this.viewW, contentH);
 
         for (let i = 0; i < n; i += 1) {
-            const card = this.buildCard(RAID_TARGETS[i]);
-            this.listContent.addChild(card);
-            card.setPosition(0, -(i * (CARD_H + CARD_GAP) + CARD_H / 2), 0);
+            const ref = this.buildCardRef(RAID_TARGETS[i]);
+            this.cards.push(ref);
+            this.listContent.addChild(ref.node);
+            ref.node.setPosition(0, -(i * (CARD_H + CARD_GAP) + CARD_H / 2), 0);
         }
+        this.syncAllCards();
         if (this.scrollView && this.scrollView.content === this.listContent) {
             this.scrollView.scrollToTop(0.02);
         }
     }
 
-    private buildCard(target: RaidTargetDef): Node {
+    private buildCardRef(target: RaidTargetDef): RaidCardRef {
         const w = this.viewW - 20;
         const h = CARD_H;
         const card = new Node('raidCard_' + target.id);
         card.layer = Layers.Enum.UI_2D;
         card.addComponent(UITransform).setContentSize(w, h);
+        const bgG = card.addComponent(Graphics);
+
+        // 占位图标 + 真实讨伐对象图（加载失败时继续用占位）
+        const iconBox = new Node('targetIcon');
+        iconBox.layer = Layers.Enum.UI_2D;
+        iconBox.addComponent(UITransform).setContentSize(ICON_SIZE, ICON_SIZE);
+        card.addChild(iconBox);
+        iconBox.setPosition(-w / 2 + 62, 8, 0);
+        const iconPlaceholder = raidPlaceholderIcon(iconBox, target.name.charAt(0), colorOf(RAID_QUALITY_COLOR_KEY[target.quality]), ICON_SIZE, 0, 0);
+        const iconG = iconPlaceholder.getComponent(Graphics)!;
+        const iconLabel = iconPlaceholder.getComponentInChildren(Label)!;
+        const iconSprite = new Node('targetIconSprite');
+        iconSprite.layer = Layers.Enum.UI_2D;
+        iconSprite.addComponent(UITransform).setContentSize(ICON_SIZE, ICON_SIZE);
+        iconBox.addChild(iconSprite);
+        iconSprite.active = false;
+        const iconOpacity = iconSprite.addComponent(UIOpacity);
+        const iconSp = iconSprite.addComponent(Sprite);
+        iconSp.sizeMode = Sprite.SizeMode.CUSTOM;
+        iconSp.trim = true;
+        loadPlantFrameByName(target.art, (frame) => {
+            if (!frame || !iconSp.isValid || !iconSprite.isValid) return;
+            iconSp.spriteFrame = frame;
+            const r = frame.rect;
+            if (r.width > 0 && r.height > 0) {
+                const k = Math.min(ICON_SIZE / r.width, ICON_SIZE / r.height);
+                iconSprite.getComponent(UITransform)!.setContentSize(r.width * k, r.height * k);
+            }
+            iconSprite.active = true;
+            if (iconPlaceholder.isValid) iconPlaceholder.active = false;
+            iconOpacity.opacity = player.raidTargetUnlocked(target) ? 255 : 140;
+        });
+
+        // 名称 + 境界/品阶标签
+        const nameLabel = raidLabel(card, target.name, 20, colorOf('ink'), -w / 2 + 118, h / 2 - 32, 0, 0.5, true);
+        const tagLabel = raidLabel(card, `${realmTierLabel(target.tier)} · ${target.quality}`, 13, colorOf('inkCyan'), -w / 2 + 118, h / 2 - 60, 0, 0.5);
+
+        // 状态标签
+        const statusNode = new Node('status');
+        statusNode.layer = Layers.Enum.UI_2D;
+        statusNode.addComponent(UITransform).setContentSize(92, 26);
+        card.addChild(statusNode);
+        statusNode.setPosition(w / 2 - 62, h / 2 - 30, 0);
+        const statusG = statusNode.addComponent(Graphics);
+        const statusLabel = raidLabel(statusNode, '', 12, colorOf('onAccent'), 0, 0, 0.5, 0.5, true);
+
+        // 掉落预览容器（内容随难度/解锁变化时才重画）
+        const dropRoot = new Node('dropRoot');
+        dropRoot.layer = Layers.Enum.UI_2D;
+        dropRoot.addComponent(UITransform).setContentSize(w, h);
+        card.addChild(dropRoot);
+        raidLabel(card, '掉落：', 13, withAlpha(colorOf('pillText'), 225), -w / 2 + 118, -16, 0, 0.5);
+
+        // 卡片内独立难度切换；精英按钮内直接显示今日剩余次数
+        const rowY = -64;
+        const normalPill = this.createDifficultyPill(card, '普通', 72, -w / 2 + 154, rowY,
+            () => this.onDifficultyClick(target, false));
+        const elitePill = this.createDifficultyPill(card, '', 104, -w / 2 + 252, rowY,
+            () => this.onDifficultyClick(target, true));
+
+        // 按钮（三态节点预建，按解锁/扫荡条件切换 active）
+        const btnX = w / 2 - 90;
+        const btnStart = raidButton(card, '开始讨伐', 150, 46, withAlpha(colorOf('breakGold'), 255), colorOf('ink'),
+            btnX, 20, () => this.onStart(target), 23, 16);
+        const btnSweep = raidButton(card, '扫荡', 108, 38, withAlpha(colorOf('navBg'), 255), colorOf('ink'),
+            btnX, -34, () => this.onSweep(target), 19, 14);
+        const btnLocked = raidButton(card, '未解锁', 150, 46, withAlpha(colorOf('navBg'), 200), withAlpha(colorOf('ink'), 120),
+            btnX, 20, () => this.onLockedClick(target), 23, 15);
+
+        return {
+            target, node: card, bgG, iconPlaceholder, iconG, iconLabel, iconSprite, iconOpacity,
+            nameLabel, tagLabel,
+            statusG, statusLabel, dropRoot, dropSig: '',
+            normalPill, elitePill, btnStart, btnSweep, btnLocked,
+        };
+    }
+
+    private onDifficultyClick(target: RaidTargetDef, v: boolean) {
+        if (!player.raidTargetUnlocked(target)) {
+            raidToast(this.node, `需达到${realmTierLabel(target.tier)}`);
+            return;
+        }
+        this.setElite(target.id, v);
+    }
+
+    private onLockedClick(target: RaidTargetDef) {
+        raidToast(this.node, `需达到${realmTierLabel(target.tier)}`);
+    }
+
+    private syncAllCards() {
+        for (let i = 0; i < this.cards.length; i += 1) this.syncCard(i);
+        this.listSig = this.stateKey();
+    }
+
+    private syncCard(index: number) {
+        const ref = this.cards[index];
+        if (!ref) return;
+        const { target } = ref;
+        const w = this.viewW - 20;
+        const h = CARD_H;
         const unlocked = player.raidTargetUnlocked(target);
         const cleared = player.raidTargetCleared(target.id);
         const canSweep = player.raidCanSweep(target);
+        const elite = this.isElite(target.id);
 
-        const g = card.addComponent(Graphics);
-        g.fillColor = withAlpha(colorOf('cardBg'), unlocked ? 248 : 200);
-        g.roundRect(-w / 2, -h / 2, w, h, 20);
-        g.fill();
-        g.lineWidth = 1.5;
-        g.strokeColor = withAlpha(colorOf(unlocked ? 'ink' : 'seedLocked'), 34);
-        g.roundRect(-w / 2, -h / 2, w, h, 20);
-        g.stroke();
+        // 卡片底
+        const bg = ref.bgG;
+        bg.clear();
+        bg.fillColor = withAlpha(colorOf('cardBg'), unlocked ? 248 : 200);
+        bg.roundRect(-w / 2, -h / 2, w, h, 20);
+        bg.fill();
+        bg.lineWidth = 1.5;
+        bg.strokeColor = withAlpha(colorOf(unlocked ? 'ink' : 'seedLocked'), 34);
+        bg.roundRect(-w / 2, -h / 2, w, h, 20);
+        bg.stroke();
 
-        // 占位图标
-        const iconFill = withAlpha(colorOf(RAID_QUALITY_COLOR_KEY[target.quality]), unlocked ? 255 : 140);
-        raidPlaceholderIcon(card, target.name.charAt(0), iconFill, 84, -w / 2 + 62, 8);
+        // 占位图标（真图加载成功时隐藏底板）
+        if (!ref.iconSprite.active) {
+            const ig = ref.iconG;
+            ig.clear();
+            const iconFill = withAlpha(colorOf(RAID_QUALITY_COLOR_KEY[target.quality]), unlocked ? 255 : 140);
+            ig.fillColor = iconFill;
+            ig.roundRect(-ICON_SIZE / 2, -ICON_SIZE / 2, ICON_SIZE, ICON_SIZE, ICON_SIZE * 0.28);
+            ig.fill();
+            ig.lineWidth = 2;
+            ig.strokeColor = withAlpha(colorOf('ink'), 40);
+            ig.roundRect(-ICON_SIZE / 2, -ICON_SIZE / 2, ICON_SIZE, ICON_SIZE, ICON_SIZE * 0.28);
+            ig.stroke();
+            ref.iconLabel.color = colorOf('ink');
+        } else {
+            ref.iconOpacity.opacity = unlocked ? 255 : 140;
+        }
 
-        // 名称 + 境界/品阶标签
-        const nameColor = unlocked ? colorOf('ink') : withAlpha(colorOf('ink'), 130);
-        raidLabel(card, target.name, 20, nameColor, -w / 2 + 118, h / 2 - 32, 0, 0.5, true);
-        raidLabel(card, `${realmTierLabel(target.tier)} · ${target.quality}`, 13, unlocked ? colorOf('inkCyan') : withAlpha(colorOf('ink'), 120), -w / 2 + 118, h / 2 - 60, 0, 0.5);
+        // 名称 / 品阶文字
+        ref.nameLabel.color = unlocked ? colorOf('ink') : withAlpha(colorOf('ink'), 130);
+        ref.tagLabel.color = unlocked ? colorOf('inkCyan') : withAlpha(colorOf('ink'), 120);
 
         // 状态标签
         const statusText = !unlocked ? '未解锁' : (cleared ? '已通关' : '可挑战');
         const statusFill = !unlocked ? colorOf('seedLocked') : (cleared ? colorOf('barFillCyan') : colorOf('chopStart'));
-        this.statusChip(card, statusText, statusFill, w / 2 - 62, h / 2 - 30);
+        const sg = ref.statusG;
+        sg.clear();
+        sg.fillColor = withAlpha(statusFill, 235);
+        sg.roundRect(-46, -13, 92, 26, 13);
+        sg.fill();
+        ref.statusLabel.string = statusText;
 
-        // 掉落预览
-        const elite = this.isElite(target.id);
-        const mult = elite ? RAID_ELITE_REWARD_MULT : 1;
-        raidLabel(card, '掉落：', 13, withAlpha(colorOf('pillText'), 225), -w / 2 + 118, -16, 0, 0.5);
-        this.dropPreview(card, target, mult, -w / 2 + 156, -16);
-
-        // 卡片内独立难度切换；精英按钮内直接显示今日剩余次数
-        const rowY = -64;
-        const lockedTip = () => raidToast(this.node, `需达到${realmTierLabel(target.tier)}`);
-        this.makeDifficultyPill(card, '普通', !elite, 72, -w / 2 + 154, rowY,
-            unlocked ? () => this.setElite(target.id, false) : lockedTip, !unlocked);
-        this.makeDifficultyPill(card, `精英 ${player.raidEliteLeft()}/${ELITE_LIMIT}`, elite, 104, -w / 2 + 252, rowY,
-            unlocked ? () => this.setElite(target.id, true) : lockedTip, !unlocked);
-
-        // 按钮
-        const btnX = w / 2 - 90;
-        if (unlocked) {
-            raidButton(card, '开始讨伐', 150, 46, withAlpha(colorOf('breakGold'), 255), colorOf('ink'),
-                btnX, 20, () => this.onStart(target), 23, 16);
-            if (canSweep) {
-                raidButton(card, '扫荡', 108, 38, withAlpha(colorOf('navBg'), 255), colorOf('ink'),
-                    btnX, -34, () => this.onSweep(target), 19, 14);
-            }
-        } else {
-            raidButton(card, '未解锁', 150, 46, withAlpha(colorOf('navBg'), 200), withAlpha(colorOf('ink'), 120),
-                btnX, 20, () => raidToast(this.node, `需达到${realmTierLabel(target.tier)}`), 23, 15);
+        // 掉落预览（仅难度切换时重画）
+        const dropSig = elite ? '1' : '0';
+        if (ref.dropSig !== dropSig) {
+            ref.dropSig = dropSig;
+            for (const c of ref.dropRoot.children.slice()) c.destroy();
+            this.dropPreview(ref.dropRoot, target, elite ? RAID_ELITE_REWARD_MULT : 1, -w / 2 + 156, -16);
         }
 
-        return card;
+        // 难度胶囊
+        this.paintDifficultyPill(ref.normalPill, '普通', !elite, !unlocked);
+        this.paintDifficultyPill(ref.elitePill, `精英 ${player.raidEliteLeft()}/${ELITE_LIMIT}`, elite, !unlocked);
+
+        // 按钮显隐
+        ref.btnStart.active = unlocked;
+        ref.btnSweep.active = unlocked && canSweep;
+        ref.btnLocked.active = !unlocked;
     }
 
-    private makeDifficultyPill(parent: Node, text: string, active: boolean, w: number, x: number, y: number, onClick: () => void, disabled = false) {
+    private createDifficultyPill(parent: Node, text: string, w: number, x: number, y: number, onClick: () => void): DiffPillRef {
         const h = 34;
-        const n = new Node('diff_' + text);
-        n.layer = Layers.Enum.UI_2D;
-        n.addComponent(UITransform).setContentSize(w, h);
-        parent.addChild(n);
-        n.setPosition(x, y, 0);
-        const g = n.addComponent(Graphics);
+        const node = new Node('diff_' + (w > 80 ? 'elite' : 'normal'));
+        node.layer = Layers.Enum.UI_2D;
+        node.addComponent(UITransform).setContentSize(w, h);
+        parent.addChild(node);
+        node.setPosition(x, y, 0);
+        const g = node.addComponent(Graphics);
+        const label = raidLabel(node, text, 13, colorOf('pillText'), 0, 0, 0.5, 0.5);
+        node.on(Node.EventType.TOUCH_END, (e: EventTouch) => {
+            e.propagationStopped = true;
+            onClick();
+        });
+        return { node, g, label, w, h };
+    }
+
+    private paintDifficultyPill(ref: DiffPillRef, text: string, active: boolean, disabled: boolean) {
+        const g = ref.g;
+        const w = ref.w;
+        const h = ref.h;
+        g.clear();
         g.fillColor = disabled
             ? withAlpha(colorOf('seedLocked'), 170)
             : withAlpha(colorOf(active ? 'breakGold' : 'navBg'), active ? 245 : 220);
@@ -347,27 +534,12 @@ export class RaidPanel extends Component {
             : (active ? colorOf('breakGold') : withAlpha(colorOf('ink'), 25));
         g.roundRect(-w / 2, -h / 2, w, h, h / 2);
         g.stroke();
-        const textColor = disabled
+        const l = ref.label;
+        if (l.string !== text) l.string = text;
+        l.color = disabled
             ? withAlpha(colorOf('onAccent'), 225)
             : (active ? colorOf('ink') : withAlpha(colorOf('pillText'), 220));
-        raidLabel(n, text, 13, textColor, 0, 0, 0.5, 0.5, active && !disabled);
-        n.on(Node.EventType.TOUCH_END, (e: EventTouch) => {
-            e.propagationStopped = true;
-            onClick();
-        });
-    }
-
-    private statusChip(parent: Node, text: string, fill: Color, x: number, y: number) {
-        const n = new Node('status');
-        n.layer = Layers.Enum.UI_2D;
-        n.addComponent(UITransform).setContentSize(92, 26);
-        parent.addChild(n);
-        n.setPosition(x, y, 0);
-        const g = n.addComponent(Graphics);
-        g.fillColor = withAlpha(fill, 235);
-        g.roundRect(-46, -13, 92, 26, 13);
-        g.fill();
-        raidLabel(n, text, 12, colorOf('onAccent'), 0, 0, 0.5, 0.5, true);
+        l.isBold = active && !disabled;
     }
 
     private dropPreview(parent: Node, target: RaidTargetDef, mult: number, x: number, y: number) {
@@ -433,6 +605,6 @@ export class RaidPanel extends Component {
         }
         this.refreshStamina();
         raidToast(this.node, '扫荡成功，奖励已入包');
-        this.rebuildList(true);
+        this.syncAllCards();
     }
 }

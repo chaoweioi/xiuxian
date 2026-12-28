@@ -95,6 +95,10 @@ export interface OfflineReport {
     fish: OfflineFishEntry[];
     /** 丹房离线炼成的丹药 */
     craft: HarvestGain[];
+    /** 离线期间挂机新增的修为（仍为待收取状态，不自动入账） */
+    idleExp: number;
+    /** 离线期间挂机新增的灵石（待收取） */
+    idleStone: number;
 }
 
 interface SaveData {
@@ -321,6 +325,7 @@ class PlayerState {
         const offlineMs = this.hadLocalSave && this.savedAt > 0
             ? Math.max(0, bootAt - this.savedAt)
             : 0;
+        const idleGain = this.calcOfflineIdleGain(offlineMs);
 
         this.syncStamina();
         this.ensureDailyTasks();
@@ -333,7 +338,7 @@ class PlayerState {
         this.settleWaters();
         // 丹房：离线期间炼完的那一炉直接结算入包
         this.settleOfflineCraft();
-        this.finishOfflineReport(offlineMs);
+        this.finishOfflineReport(offlineMs, idleGain);
         // 万兽栏：已放入的产出型灵兽把离线期间的特产补进背包
         this.settleBeasts();
     }
@@ -388,7 +393,22 @@ class PlayerState {
         return e;
     }
 
-    private finishOfflineReport(offlineMs: number) {
+    /** 离线期间新增的挂机修为/灵石（按离线秒数、8 小时上限与当前境界/灵脉速率估算，不自动入账） */
+    private calcOfflineIdleGain(offlineMs: number): { exp: number; stone: number } {
+        if (offlineMs <= 0) return { exp: 0, stone: 0 };
+        const bootAt = Date.now();
+        const savedAt = bootAt - offlineMs;
+        const capSec = this.capSec;
+        const prevSec = Math.max(0, Math.min(capSec, (savedAt - this.idleStart) / 1000));
+        const totalSec = Math.max(0, Math.min(capSec, (bootAt - this.idleStart) / 1000));
+        const deltaSec = Math.max(0, totalSec - prevSec);
+        return {
+            exp: Math.floor(deltaSec * this.cultivateSpeed() * buffs.multOf('expGain')),
+            stone: Math.floor(deltaSec / 3600 * this.idleStonePerHour()),
+        };
+    }
+
+    private finishOfflineReport(offlineMs: number, idleGain: { exp: number; stone: number }) {
         const cap = this.offlineCapture;
         const plant = cap ? cap.plant : [];
         const craft = cap ? cap.craft : [];
@@ -396,7 +416,11 @@ class PlayerState {
         const fish = cap ? Object.keys(cap.fish).map((k) => cap.fish[k]) : [];
         // 离线超过 5 分钟才弹离线收益框
         if (offlineMs > 5 * 60 * 1000) {
-            this.pendingOfflineReport = { offlineMs, plant, wood, fish, craft };
+            this.pendingOfflineReport = {
+                offlineMs, plant, wood, fish, craft,
+                idleExp: idleGain.exp,
+                idleStone: idleGain.stone,
+            };
         }
         this.offlineCapture = null;
     }

@@ -15,6 +15,12 @@ export interface ChangelogEntry {
 
 /** 新 → 旧 */
 export const CHANGELOG: ChangelogEntry[] = [
+    { version: 'v0.0.46', text: '讨伐接入攻击特效并优化战斗飘字与万兽栏助战标识' },
+    { version: 'v0.0.45', text: '讨伐新增出战灵兽栏与新战斗面板布局' },
+    { version: 'v0.0.44', text: '讨伐卡片支持独立普通/精英难度，未解锁灰显' },
+    { version: 'v0.0.43', text: '离线收益弹框展示离线挂机修为与灵石' },
+    { version: 'v0.0.42', text: '讨伐妖兽接入对应境界美术资源' },
+    { version: 'v0.0.41', text: '优化讨伐页切页卡顿，卡片改为增量刷新' },
     { version: 'v0.0.40', text: '新增讨伐玩法，支持精英讨伐与扫荡' },
     { version: 'v0.0.39', text: '突破入口移到末位，修为满时显示红点提醒' },
     { version: 'v0.0.38', text: '灵兽饱食度每十分钟消耗1点' },
